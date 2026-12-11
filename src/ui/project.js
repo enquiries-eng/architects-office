@@ -1,5 +1,5 @@
 // One project: overview and every working section, shared with everyone on the project.
-import { S, log, go, clockIn, clockOut, userName, logHours, projectFinance, initials } from '../app.js';
+import { S, log, go, clockIn, clockOut, userName, logHours, projectFinance, initials, stageTrack } from '../app.js';
 import { can } from '../data/permissions.js';
 import { PROJECT_TYPES, SIZES, STAGES, buildChecklist, buildTimeline } from '../rules/checklist.js';
 import { COUNCILS } from '../rules/validation.js';
@@ -15,6 +15,17 @@ import { portalPanel, bindPortalPanel } from './portal.js';
 import { requestsTab, approvedVariations } from './requests.js';
 import { historyTab } from './history.js';
 
+// Project sections, grouped the way the work runs.
+export const NAV_GROUPS = [
+  [null, ['overview']],
+  ['Design work', ['checklist', 'timeline', 'brief', 'research', 'concept', 'design', 'review', 'revisions', 'visits']],
+  ['Client', ['messages', 'requests', 'approvals']],
+  ['Planning and regulations', ['pack', 'submissions', 'checkers', 'partywall']],
+  ['Suppliers and time', ['providers', 'utilities', 'time']],
+  ['Documents', ['documents', 'correspondence', 'forms']],
+  ['Fees', ['proposals', 'invoices', 'accounts']],
+  [null, ['activity']],
+];
 export const PROJECT_TABS = [
   ['overview', 'Overview', null],
   ['checklist', 'Checklist', 'checklist'],
@@ -69,22 +80,37 @@ export async function renderProject(main, id, tab) {
   if (!tabs.find(t => t[0] === tab)) tab = 'overview';
   const clocked = S.openLog?.projectId === P.id;
   const openReq = ent.filter(e => e.section === 'clientRequest' && ['new', 'approved', 'declined'].includes(e.status)).length;
+  const label = Object.fromEntries(PROJECT_TABS.map(([k, l]) => [k, l]));
+  const allowed = new Set(tabs.map(t => t[0]));
+  const badge = k => (k === 'requests' && openReq ? ` <span class="count">${openReq}</span>` : '');
+  const items = (P.checklist || []).filter(c => !c.managerOnly || S.me.role === 'manager');
+  const pct = items.length ? Math.round(items.filter(c => c.done).length / items.length * 100) : 0;
+  const groups = NAV_GROUPS.map(([g, keys]) => [g, keys.filter(k => allowed.has(k))]).filter(([, keys]) => keys.length);
   main.innerHTML = `
   <section class="page project-page">
-    <a href="#/projects" class="back">← Projects</a>
-    <div class="project-head">
-      <div><span class="num">${esc(P.number)}</span><h1>${esc(P.name)}</h1><p class="addr">${esc(P.siteAddress)} · ${esc(P.client?.name || '')}</p></div>
-      <div class="head-actions">
-        <span class="pill">${esc(P.status || '')}</span>
-        ${can(S.me, 'time') ? (clocked
-          ? '<button class="live" data-pclockout>● Clocked in · Clock out</button>'
-          : `<button class="primary" data-pclockin>${S.openLog ? `Switch clock from ${esc(S.openLog.project?.number || 'other project')}` : 'Clock in to this project'}</button>`) : ''}
-      </div>
-    </div>
+    <a href="#/projects" class="back">Projects</a>
+    <header class="titleblock">
+      <div class="tb-main"><h1>${esc(P.name)}</h1><p>${esc(P.siteAddress)}</p></div>
+      <dl class="tb-cells">
+        <div><dt>Project no.</dt><dd class="tb-num">${esc(P.number)}</dd></div>
+        <div><dt>Client</dt><dd>${esc(P.client?.name || '')}</dd></div>
+        <div><dt>Council</dt><dd>${esc(COUNCILS[P.council]?.name || 'Other')}</dd></div>
+        <div><dt>Stage</dt><dd>${esc(P.status || '')}</dd></div>
+        <div><dt>Progress</dt><dd>${pct}%</dd></div>
+      </dl>
+      <div class="tb-actions">${can(S.me, 'time') ? (clocked
+        ? '<button class="live" data-pclockout>Clocked in: clock out</button>'
+        : `<button class="primary" data-pclockin>${S.openLog ? `Switch clock from ${esc(S.openLog.project?.number || 'other project')}` : 'Clock in'}</button>`) : ''}</div>
+    </header>
+    ${stageTrack(P)}
     <p id="refresh-hint" class="hint" hidden>Someone on the team has made changes. <a href="#" onclick="location.reload();return false">Refresh</a></p>
-    <nav class="tabs scroll">${tabs.map(([k, l]) => `<a href="#/p/${esc(P.id)}/${k}" class="${k === tab ? 'on' : ''}">${l}${k === 'requests' && openReq ? ` <span class="count">${openReq}</span>` : ''}</a>`).join('')}</nav>
-    <div id="tab"></div>
+    <div class="project-body">
+      <nav class="pnav" aria-label="Project sections">${groups.map(([g, keys]) => `<div class="pnav-group">${g ? `<h4>${esc(g)}</h4>` : ''}${keys.map(k => `<a href="#/p/${esc(P.id)}/${k}" class="${k === tab ? 'on' : ''}">${esc(label[k])}${badge(k)}</a>`).join('')}</div>`).join('')}</nav>
+      <label class="pnav-select"><span>Section</span><select id="pnav-select">${groups.map(([g, keys]) => `${g ? `<optgroup label="${esc(g)}">` : ''}${keys.map(k => `<option value="${k}"${k === tab ? ' selected' : ''}>${esc(label[k])}${k === 'requests' && openReq ? ` (${openReq})` : ''}</option>`).join('')}${g ? '</optgroup>' : ''}`).join('')}</select></label>
+      <div class="project-content"><h2 class="section-title">${esc(label[tab] || 'Overview')}</h2><div id="tab"></div></div>
+    </div>
   </section>`;
+  $('#pnav-select').addEventListener('change', e => go(`#/p/${P.id}/${e.target.value}`));
   $('[data-pclockin]')?.addEventListener('click', async () => { await clockIn(P); renderProject(main, id, tab); });
   $('[data-pclockout]')?.addEventListener('click', async () => { await clockOut(); renderProject(main, id, tab); });
   const el = $('#tab');
@@ -119,11 +145,11 @@ async function overview(el) {
     <div>
       <div class="panel"><h2>Progress</h2><div class="bar big"><span style="width:${pct}%"></span></div><p>${done} of ${items.length} checklist items done (${pct}%).</p>
         <ul class="next">${items.filter(c => !c.done).slice(0, 4).map(c => `<li><span class="muted">${esc(c.stage)}</span> ${esc(c.label)}</li>`).join('')}</ul>
-        ${can(S.me, 'checklist') ? `<a href="#/p/${esc(P.id)}/checklist">Open checklist →</a>` : ''}</div>
-      ${fin ? `<div class="panel"><div class="panel-head"><h2>Fees billed v. time spent</h2><a class="small" href="#/p/${esc(P.id)}/invoices">Invoices →</a></div>${feeBar(fin)}</div>` : ''}
+        ${can(S.me, 'checklist') ? `<a href="#/p/${esc(P.id)}/checklist">Open checklist</a>` : ''}</div>
+      ${fin ? `<div class="panel"><div class="panel-head"><h2>Fees billed v. time spent</h2><a class="small" href="#/p/${esc(P.id)}/invoices">Invoices</a></div>${feeBar(fin)}</div>` : ''}
       <div class="panel"><h2>Coming up</h2>${upcoming.length ? `<ul class="dates">${upcoming.map(u => `<li class="${u.late ? 'late' : ''}"><b>${day(u.date)}</b> ${esc(u.text)}</li>`).join('')}</ul>` : '<p class="muted">No dates yet.</p>'}</div>
       <div class="panel"><h2>Recent work by the team</h2>${activityList(D.activity.slice(-8).reverse())}
-        <a href="#/p/${esc(P.id)}/activity">Full change log →</a></div>
+        <a href="#/p/${esc(P.id)}/activity">Full change log</a></div>
     </div></div>`;
   $('#edit')?.addEventListener('click', editDetails);
   $('#team')?.addEventListener('click', editTeam);
@@ -506,7 +532,7 @@ async function pack(el) {
     ${!reqs.length ? `<div class="panel"><p>Run the validation list check first, so the pack knows what ${esc(COUNCILS[P.council]?.name || 'the council')} needs.</p><a class="button primary" href="#/p/${esc(P.id)}/checkers/validation">Open validation check</a></div>` : `
     <div class="panel"><div class="panel-head"><h2>Validation requirements · ${esc(COUNCILS[v.council]?.name || '')}</h2><span class="pill ${ready ? 'ok' : 'warn'}">${reqs.filter(r => ticks[r.key]).length}/${reqs.length} ready</span></div>
       <ul class="checklist">${reqs.map(r => `<li class="${ticks[r.key] ? 'done' : ''}"><label><input type="checkbox" data-k="${esc(r.key)}"${ticks[r.key] ? ' checked' : ''}> <span>${esc(r.title)} <small class="pill">${esc(r.code)}</small></span></label>${ticks[r.key] ? `<small class="muted">${esc(userName(ticks[r.key].by))}, ${day(ticks[r.key].at)}</small>` : ''}</li>`).join('')}</ul>
-      <a href="#/p/${esc(P.id)}/checkers/validation">Change the answers →</a></div>`}
+      <a href="#/p/${esc(P.id)}/checkers/validation">Change the answers</a></div>`}
     <div class="panel"><h2>Drawings in the pack</h2>${drawings.length ? `<ul>${drawings.map(d => `<li>${esc(d.number)} ${esc(d.title)} <b>${esc(d.revs?.at(-1)?.rev)}</b></li>`).join('')}</ul>` : '<p class="muted">No drawings in the register yet.</p>'}</div>
     <div class="panel"><h2>Sign-offs</h2>${entries('approvals').filter(a => a.status === 'pending').length ? `<p class="warn-text">There are sign-offs still waiting. <a href="#/p/${esc(P.id)}/approvals">See approvals</a></p>` : '<p>No sign-offs outstanding.</p>'}</div>
     ${P.pack?.issuedAt ? `<p class="ok-text">Pack marked as issued on ${day(P.pack.issuedAt)} by ${esc(userName(P.pack.issuedBy))}.</p>` : `<button class="primary" id="issue"${ready ? '' : ' disabled'}>Mark pack as complete and log the submission</button>`}`;
@@ -556,8 +582,8 @@ async function submissions(el) {
         <p class="muted small">${esc(s.authority || '')}${s.portalRef ? ` · Planning Portal ${esc(s.portalRef)}` : ''}${s.officer ? ` · Case officer ${esc(s.officer)}` : ''}${SUB_KINDS[s.kind]?.note ? ' · ' + esc(SUB_KINDS[s.kind].note) : ''}</p>
         ${(s.replies || []).length ? `<h4>Replies and correspondence</h4><ul class="dates">${s.replies.map(r => `<li><b>${day(r.date)}</b> ${esc(r.summary)}</li>`).join('')}</ul>` : ''}
         <div class="actions"><button class="small" data-reply="${esc(s.id)}">+ Add reply</button> <button class="small ghost" data-edit="${esc(s.id)}">Edit dates / decision</button>
-          ${COUNCILS[P.council]?.publicAccess && s.kind !== 'br' ? `<a class="button small ghost" href="${esc(COUNCILS[P.council].publicAccess)}" target="_blank" rel="noopener">${esc(COUNCILS[P.council].name)} planning search ↗</a>` : ''}
-          ${s.reference ? `<button class="small ghost" data-copy="${esc(s.reference)}">Copy ref</button>` : ''}<a class="button small ghost" href="https://www.planningportal.co.uk/applications" target="_blank" rel="noopener">Planning Portal ↗</a>
+          ${COUNCILS[P.council]?.publicAccess && s.kind !== 'br' ? `<a class="button small ghost" href="${esc(COUNCILS[P.council].publicAccess)}" target="_blank" rel="noopener">${esc(COUNCILS[P.council].name)} planning search</a>` : ''}
+          ${s.reference ? `<button class="small ghost" data-copy="${esc(s.reference)}">Copy ref</button>` : ''}<a class="button small ghost" href="https://www.planningportal.co.uk/applications" target="_blank" rel="noopener">Planning Portal</a>
           ${!s.decision ? `<button class="small${late ? ' primary' : ''}" data-chase="${esc(s.id)}">Email case officer</button>` : ''}</div>${stamp(s)}</article>`;
     }).join('') || '<p class="empty">Nothing submitted yet.</p>'}`;
   const edit = async (s, kind) => {

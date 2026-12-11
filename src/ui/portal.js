@@ -62,11 +62,11 @@ export async function renderPortal(token) {
   const t = today();
   const next = (p.timeline || []).filter(x => x.end >= t).slice(0, 4);
   root.innerHTML = `
-  <header class="portal-head"><div><b>${esc(s.practice || '')}</b><small>${esc([s.phone, s.email].filter(Boolean).join(' · '))}</small></div></header>
+  <header class="portal-head"><div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><span><b>${esc(s.practice || '')}</b><small>${esc([s.phone, s.email].filter(Boolean).join(', '))}</small></span></div></header>
   <section class="portal-card"><span class="num">${esc(p.number)}</span><h1>${esc(p.name)}</h1><p class="addr">${esc(p.siteAddress)}</p>
     <p>Prepared for ${esc(p.clientName || '')}</p>
     <div class="bar big"><span style="width:${pct}%"></span></div><p><b>${pct}% complete</b> · current stage: ${esc(p.status || '')}</p>
-    <div class="stages">${stages.map(st => { const its = items.filter(c => c.stage === st); const done = its.every(c => c.done); const some = its.some(c => c.done); return `<span class="${done ? 'done' : some ? 'now' : ''}">${esc(st)}</span>`; }).join('')}</div>
+    <div class="stages">${(() => { const isDone = st => items.filter(c => c.stage === st).every(c => c.done); const cur = stages.find(st => !isDone(st)); return stages.map(st => `<span class="${isDone(st) ? 'done' : st === cur ? 'now' : ''}">${esc(st)}</span>`).join(''); })()}</div>
     ${next.length ? `<h3>Coming up</h3><ul class="dates">${next.map(x => `<li><b>${esc(niceDay(x.end))}</b> ${esc(x.name)}</li>`).join('')}</ul><p class="small muted">Dates are estimates and depend on council and other approvals.</p>` : ''}</section>
   ${pending.length ? `<section class="portal-card attn"><h2>Waiting for your approval</h2>${pending.map(a => `<div class="appr"><p><b>${esc(a.item)}</b>${a.note ? `<br><span class="muted">${esc(a.note)}</span>` : ''}<br><small class="muted">Requested ${esc(niceDay(a.requestedAt))}</small></p>
     <button class="primary" data-decide="${esc(a.id)}">Review and respond</button></div>`).join('')}</section>` : ''}

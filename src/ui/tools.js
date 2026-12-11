@@ -124,7 +124,7 @@ export function partyWallTool(el, { project, practice, onSave, onEmail }) {
     <div><button id="addo">+ Adjoining owner</button> <button class="primary" id="addn"${pw.owners.length ? '' : ' disabled'}>+ Notice</button></div></div>
     <div class="panel"><h2>Adjoining owners</h2>${pw.owners.length ? `<table class="table"><thead><tr><th>Owner</th><th>Property</th><th>Correspondence address</th><th>Land Registry</th><th></th></tr></thead><tbody>
       ${pw.owners.map(o => `<tr><td><b>${esc(o.name)}</b>${o.email ? `<br><small>${esc(o.email)}</small>` : ''}</td><td>${esc(o.property)}</td><td class="small">${esc(o.address)}</td>
-        <td class="small">${o.titleNumber ? `${esc(o.titleNumber)} · ${esc(o.tenure || '')}<br>` : ''}${o.titleChecked ? `<span class="pill ok">Checked ${day(o.titleChecked)}</span>` : `<span class="pill warn">Title not checked</span> <a href="https://search-property-information.service.gov.uk/" target="_blank" rel="noopener">Search ↗</a>`}</td>
+        <td class="small">${o.titleNumber ? `${esc(o.titleNumber)} · ${esc(o.tenure || '')}<br>` : ''}${o.titleChecked ? `<span class="pill ok">Checked ${day(o.titleChecked)}</span>` : `<span class="pill warn">Title not checked</span> <a href="https://search-property-information.service.gov.uk/" target="_blank" rel="noopener">Search</a>`}</td>
         <td><button class="small ghost" data-eo="${esc(o.id)}">Edit</button></td></tr>`).join('')}</tbody></table>`
       : '<p class="muted">Add each adjoining owner (check the freehold and any leaseholders on the Land Registry title).</p>'}</div>
     ${pw.notices.map(n => {
@@ -143,7 +143,7 @@ export function partyWallTool(el, { project, practice, onSave, onEmail }) {
       ${field('Address for service (if different)', 'address', o?.address || '', { type: 'textarea', rows: 3 })}${field('Email (only if they agree to e-service)', 'email', o?.email || '')}
       ${field('Land Registry title number', 'titleNumber', o?.titleNumber || '', { placeholder: 'e.g. WM123456' })}${field('Tenure', 'tenure', o?.tenure || 'Freehold', { type: 'select', options: ['Freehold', 'Leasehold', 'Freehold with leaseholders', 'Unregistered'] })}
       ${field('Title register checked on', 'titleChecked', o?.titleChecked || '', { type: 'date', hint: 'Every owner on the register (and any leaseholder over a year) is an adjoining owner who needs a notice.' })}
-      <p class="small"><a href="https://search-property-information.service.gov.uk/" target="_blank" rel="noopener">Search HM Land Registry for the title ↗</a> (small fee per document)</p>`);
+      <p class="small"><a href="https://search-property-information.service.gov.uk/" target="_blank" rel="noopener">Search HM Land Registry for the title</a> (small fee per document)</p>`);
     if (!r) return;
     const { _form, ...v } = r;
     if (o) Object.assign(owner(o.id), v); else pw.owners.push({ id: 'o' + Date.now(), ...v, address: v.address || v.property });

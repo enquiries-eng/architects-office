@@ -44,7 +44,7 @@ export async function historyTab(el, api) {
   const draw = () => {
     const rows = list();
     $('#h-list').innerHTML = rows.length ? `<ol class="hist">${rows.map(x => `<li class="${x.dir} k-${x.kind}"><div class="hmeta"><span class="pill ${x.kind === 'client' ? 'warn' : x.kind === 'team' ? 'ok' : ''}">${KINDS[x.kind]}</span> <b>${esc(x.who)}</b> <small class="muted">${esc(when(x.at))}</small>${x.read ? ` <small class="muted">· ${esc(x.read)}</small>` : ''}</div>
-      ${x.label ? `<div class="hlabel">${esc(x.label)}</div>` : ''}${x.text ? `<p>${nl2br(x.text)}</p>` : ''}${x.files ? `<small class="muted">📎 ${x.files} attachment(s)</small> ` : ''}${x.link ? `<a class="small" href="#/p/${esc(api.P.id)}/${x.link}">Open →</a>` : ''}</li>`).join('')}</ol>` : '<p class="empty">Nothing matches.</p>';
+      ${x.label ? `<div class="hlabel">${esc(x.label)}</div>` : ''}${x.text ? `<p>${nl2br(x.text)}</p>` : ''}${x.files ? `<small class="muted">📎 ${x.files} attachment(s)</small> ` : ''}${x.link ? `<a class="small" href="#/p/${esc(api.P.id)}/${x.link}">Open</a>` : ''}</li>`).join('')}</ol>` : '<p class="empty">Nothing matches.</p>';
   };
   draw();
   $$('#h-kinds a').forEach(a => a.addEventListener('click', e => { e.preventDefault(); kind = a.dataset.k; $$('#h-kinds a').forEach(x => x.classList.toggle('on', x === a)); draw(); }));

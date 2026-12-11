@@ -140,7 +140,7 @@ function notifyClient(api, text) {
 }
 
 // ---------------- dashboard panels ----------------
-export async function inboxPanels() {
+export async function inboxPanels(limit = 7) {
   const [msgs, projects, entries] = await Promise.all([S.store.listMessages(), S.store.listProjects(), S.store.list('entries')]);
   const pById = Object.fromEntries(projects.map(p => [p.id, p]));
   const incoming = msgs.filter(m => m.to === S.me.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -153,11 +153,11 @@ export async function inboxPanels() {
   }).sort((a, b) => a.rank - b.rank || (b.r.updatedAt || b.r.createdAt).localeCompare(a.r.updatedAt || a.r.createdAt));
   return `<div class="inbox">
     <section class="panel inbox-msgs"><div class="panel-head"><h2>Messages ${unread.length ? `<span class="count">${unread.length}</span>` : ''}</h2><div><button class="small ghost" id="m-sent">Sent</button> <button class="small primary" id="m-new">+ Message</button></div></div>
-      ${incoming.length ? `<ul class="mlist">${incoming.slice(0, 7).map(m => `<li class="${m.readAt ? '' : 'unread'} ${m.kind}"><button data-msg="${esc(m.id)}"><span class="av sm">${esc(initials(userName(m.from)))}</span>
+      ${incoming.length ? `<ul class="mlist">${incoming.slice(0, limit).map(m => `<li class="${m.readAt ? '' : 'unread'} ${m.kind}"><button data-msg="${esc(m.id)}"><span class="av sm">${esc(initials(userName(m.from)))}</span>
         <span class="mtext"><b>${esc(userName(m.from))}</b>${m.kind === 'instruction' ? ' <span class="pill ok">Instruction</span>' : ''}${m.projectId && pById[m.projectId] ? ` <span class="pill">${esc(pById[m.projectId].number)}</span>` : ''}<br>${esc(m.body.slice(0, 110))}${m.body.length > 110 ? '…' : ''}</span>
         <small>${esc(ago(m.createdAt))}</small></button></li>`).join('')}</ul>` : '<p class="muted">No messages.</p>'}</section>
     <section class="panel inbox-reqs"><div class="panel-head"><h2>Client requests ${reqs.filter(x => x.action).length ? `<span class="count">${reqs.filter(x => x.action).length}</span>` : ''}</h2></div>
-      ${reqs.length ? `<ul class="mlist">${reqs.slice(0, 7).map(({ r, p, action }) => `<li class="${r.unread ? 'unread' : ''}"><a href="#/p/${esc(p.id)}/requests"><span class="pill ${REQ_STATUS[r.status].cls}">${esc(action || REQ_STATUS[r.status].team)}</span>
+      ${reqs.length ? `<ul class="mlist">${reqs.slice(0, limit).map(({ r, p, action }) => `<li class="${r.unread ? 'unread' : ''}"><a href="#/p/${esc(p.id)}/requests"><span class="pill ${REQ_STATUS[r.status].cls}">${esc(action || REQ_STATUS[r.status].team)}</span>
         <span class="mtext"><b>${esc(p.number)}</b> ${esc(r.name || '')}: ${esc((r.messages?.at(-1)?.from === 'client' ? r.messages.at(-1).text : r.text).slice(0, 100))}${r.status !== 'new' && r.fee ? ` · ${gbp(r.fee)}` : ''}</span>
         <small>${esc(ago(r.updatedAt || r.createdAt))}</small></a></li>`).join('')}</ul>` : '<p class="muted">No open requests from clients.</p>'}</section></div>`;
 }
@@ -181,7 +181,7 @@ export function bindInbox(refresh) {
     const projects = await S.store.listProjects();
     const p = projects.find(x => x.id === m.projectId);
     const r = await modal(`From ${userName(m.from)}`, `<p class="muted small">${esc(new Date(m.createdAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }))}${p ? ` · ${esc(p.number)} ${esc(p.name)}` : ''}</p><p>${nl2br(m.body)}</p>
-      ${p ? `<p><a href="#/p/${esc(p.id)}/${m.ref ? 'requests' : ''}" data-x>Open ${esc(p.number)} →</a></p>` : ''}`, { submit: 'Reply' });
+      ${p ? `<p><a href="#/p/${esc(p.id)}/${m.ref ? 'requests' : ''}" data-x>Open ${esc(p.number)}</a></p>` : ''}`, { submit: 'Reply' });
     if (r) compose({ to: m.from, projectId: m.projectId }, refresh); else refresh();
   }));
 }

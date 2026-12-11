@@ -57,33 +57,53 @@ export async function clockOut(quiet) {
 function drawClock() {
   const el = $('#clock');
   if (!el) return;
-  if (!S.openLog) { el.innerHTML = '<span class="muted">Not clocked in</span>'; return; }
+  if (!S.openLog) { el.innerHTML = '<span class="clock-off">Not clocked in</span>'; return; }
   const p = S.openLog.project;
   const secs = Math.max(0, Math.floor((Date.now() - Date.parse(S.openLog.start)) / 1000));
   const hh = String(Math.floor(secs / 3600)).padStart(2, '0'), mm = String(Math.floor(secs / 60) % 60).padStart(2, '0'), ss = String(secs % 60).padStart(2, '0');
-  el.innerHTML = `<a href="#/p/${esc(S.openLog.projectId)}" class="clock-on"><span class="dot"></span>${esc(p?.number || '')} · ${esc(S.openLog.stage || '')} <b>${hh}:${mm}:${ss}</b></a>
+  el.innerHTML = `<a href="#/p/${esc(S.openLog.projectId)}" class="clock-on"><span class="dot"></span><span><small>Clocked in to ${esc(p?.number || '')}, ${esc((S.openLog.stage || '').toLowerCase())}</small><b>${hh}:${mm}:${ss}</b></span></a>
     <button class="small" data-clockout>Clock out</button>`;
 }
 setInterval(drawClock, 1000);
 
 // ---------- shell ----------
+const ICON = {
+  dashboard: '<path d="M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z"/>',
+  projects: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  messages: '<path d="M4 6h16v11H8l-4 3z"/>',
+  checkers: '<path d="M4 18 18 4l2 2L6 20H4zM14 8l2 2M11 11l2 2M8 14l2 2"/>',
+  reports: '<path d="M5 20V10M12 20V4M19 20v-7"/>',
+  users: '<path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19c0-3 3-5 6-5s6 2 6 5M16 5a3 3 0 0 1 0 6M18 14c2 .6 3 2.4 3 5"/>',
+  settings: '<path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/>',
+};
+export const icon = k => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICON[k] || ''}</svg>`;
+
+function navItems() {
+  return [
+    ['#/dashboard', 'Dashboard', 'dashboard', true],
+    ['#/projects', 'Projects', 'projects', true],
+    ['#/messages', 'Messages', 'messages', true],
+    ['#/tools', 'Checkers', 'checkers', can(S.me, 'checkers')],
+    ['#/reports', 'Reports', 'reports', can(S.me, 'reports')],
+    ['#/users', 'Users', 'users', can(S.me, 'users') && !S.store.settings().singleUser],
+    ['#/settings', 'Settings', 'settings', true],
+  ].filter(n => n[3]);
+}
+
 function shell() {
-  const navItems = [
-    ['#/projects', 'Projects', true],
-    ['#/tools', 'Checkers', can(S.me, 'checkers')],
-    ['#/reports', 'Reports', can(S.me, 'reports')],
-    ['#/users', 'Users', can(S.me, 'users') && !S.store.settings().singleUser],
-    ['#/settings', 'Settings', true],
-  ];
+  const practice = S.store.settings().practice || 'Architects Office';
+  const items = navItems();
   document.body.innerHTML = `
-  <header class="top">
-    <a class="brand" href="#/projects"><span class="mark">AO</span><span><b>${esc(S.store.settings().practice || 'Architects Office')}</b>${(S.store.settings().practice || 'Architects Office') !== 'Architects Office' ? '<small>Architects Office</small>' : ''}</span></a>
-    <nav class="mainnav">${navItems.filter(n => n[2]).map(([h, l]) => `<a href="${h}" data-nav="${h}">${l}</a>`).join('')}</nav>
-    <div id="clock" class="clock"></div>
-    <a id="mailbadge" class="mailbadge" href="#/projects" title="Messages" hidden></a>
-    <div class="who"><span>${esc(S.me.name)}<small>${S.me.role === 'manager' ? 'Manager' : 'Staff'}${S.store.mode === 'local' ? ' · demo data' : ''}</small></span><button class="small ghost" data-logout>Log out</button></div>
-  </header>
-  <main id="main"></main>`;
+  <div class="app">
+    <aside class="side">
+      <a class="brand" href="#/dashboard"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><span><b>${esc(practice)}</b>${practice !== 'Architects Office' ? '<small>Architects Office</small>' : ''}</span></a>
+      <nav class="mainnav" aria-label="Main">${items.map(([h, l, ic]) => `<a href="${h}" data-nav="${h}">${icon(ic)}<span>${l}</span>${h === '#/messages' ? '<span id="mailbadge" class="mailbadge" hidden></span>' : ''}</a>`).join('')}</nav>
+      <div id="clock" class="clock"></div>
+      <div class="who"><span class="av">${esc(initials(S.me.name))}</span><span class="who-name">${esc(S.me.name)}<small>${S.me.role === 'manager' ? 'Manager' : 'Staff'}${S.store.mode === 'local' ? ', demo data' : ''}</small></span><button class="small ghost" data-logout>Log out</button></div>
+    </aside>
+    <main id="main"></main>
+  </div>
+  <nav class="bottomnav" aria-label="Main">${items.filter(([h]) => ['#/dashboard', '#/projects', '#/messages', '#/tools', '#/settings'].includes(h)).map(([h, l, ic]) => `<a href="${h}" data-nav="${h}">${icon(ic)}<span>${l}</span></a>`).join('')}</nav>`;
   drawClock();
 }
 
@@ -102,7 +122,7 @@ export async function drawBadge() {
   if (!b || !S.me) return;
   const n = await unreadCount();
   b.hidden = !n;
-  b.textContent = `✉ ${n}`;
+  b.textContent = String(n);
   b.title = `${n} unread message${n === 1 ? '' : 's'}`;
 }
 
@@ -112,7 +132,7 @@ function renderLogin(msg = '') {
   document.body.innerHTML = `
   <div class="login">
     <form class="login-card" id="login">
-      <div class="brand big"><span class="mark">AO</span><span><b>Architects Office</b><small>${esc(S.store.settings?.()?.practice && S.store.settings().practice !== 'Architects Office' ? S.store.settings().practice : 'Projects, approvals and time in one place')}</small></span></div>
+      <div class="brand big"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><span><b>Architects Office</b><small>${esc(S.store.settings?.()?.practice && S.store.settings().practice !== 'Architects Office' ? S.store.settings().practice : 'Projects, approvals and time in one place')}</small></span></div>
       ${field('Username', 'username', '', { required: true })}
       ${field('Password', 'password', '', { type: 'password', required: true })}
       <p class="error">${esc(msg)}</p>
@@ -127,7 +147,7 @@ function renderLogin(msg = '') {
     try {
       S.me = await S.store.login(f.username.value, f.password.value);
       await afterLogin();
-      go('#/projects');
+      go('#/dashboard');
     } catch (err) { renderLogin(err.message); }
   });
   $('#conn').addEventListener('click', connectionDialog);
@@ -162,9 +182,12 @@ export async function render() {
   if (!$('#main')) shell();
   S.route = location.hash.split('?')[0].replace(/^#\/?/, '').split('/').filter(Boolean);
   const [page, a, b] = S.route;
-  $$('[data-nav]').forEach(n => n.classList.toggle('on', location.hash.startsWith(n.dataset.nav) || (page === 'p' && n.dataset.nav === '#/projects') || (page === 'new' && n.dataset.nav === '#/projects')));
+  const navKey = !page || page === 'login' ? '#/dashboard' : ['p', 'new'].includes(page) ? '#/projects' : '#/' + page;
+  $$('[data-nav]').forEach(n => n.classList.toggle('on', n.dataset.nav === navKey));
   try {
-    if (!page || page === 'projects' || page === 'login') return await renderProjects();
+    if (!page || page === 'dashboard' || page === 'login') return await renderDashboard();
+    if (page === 'projects') return await renderProjects();
+    if (page === 'messages') return await renderMessages();
     if (page === 'new') return await renderNewProject();
     if (page === 'p') return await renderProject(main(), a, b || 'overview');
     if (page === 'tools') return renderTools(a || 'ndss');
@@ -182,46 +205,97 @@ window.addEventListener('hashchange', render);
 // ---------- projects ----------
 const STATUS_ORDER = ['Appointment', 'Survey', 'Research', 'Concept', 'Scheme', 'Planning', 'Building regs', 'On site', 'Complete', 'On hold'];
 
+const STAGE_LIST = STAGES;
+export function stageTrack(p, compact = false) {
+  const items = (p.checklist || []).filter(c => !c.managerOnly || S.me.role === 'manager');
+  const stages = STAGE_LIST.filter(st => items.some(c => c.stage === st));
+  const cur = stages.find(st => items.some(c => c.stage === st && !c.done));
+  return `<ol class="stagetrack${compact ? ' compact' : ''}" aria-label="Stages">${stages.map(st => {
+    const its = items.filter(c => c.stage === st);
+    const state = its.every(c => c.done) ? 'done' : st === cur ? 'now' : '';
+    return `<li class="${state}" title="${esc(st)}: ${its.filter(c => c.done).length} of ${its.length} done"><span>${esc(st)}</span></li>`;
+  }).join('')}</ol>`;
+}
+
+async function renderDashboard() {
+  const [list, logs, entries] = await Promise.all([S.store.listProjects(), S.store.list('timelogs'), S.store.list('entries')]);
+  const live = list.filter(p => !['Complete'].includes(p.status));
+  const isMgr = S.me.role === 'manager';
+  const monday = (() => { const d = new Date(); const w = (d.getDay() + 6) % 7; d.setDate(d.getDate() - w); return d.toISOString().slice(0, 10); })();
+  const myWeek = logs.filter(l => l.userId === S.me.id && l.start.slice(0, 10) >= monday).reduce((t, l) => t + logHours(l), 0);
+  const unpaid = entries.filter(e => e.section === 'invoice' && e.status === 'issued').reduce((t, e) => t + invoiceTotals(e).gross, 0);
+  const openReq = entries.filter(e => e.section === 'clientRequest' && ['new', 'approved', 'declined', 'instructed'].includes(e.status)).length;
+  const hour = new Date().getHours();
+  const hello = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  main().innerHTML = `<section class="page dash">
+    <div class="page-head"><div><h1>${hello}, ${esc(S.me.name.split(' ')[0])}</h1><p class="muted">${esc(new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }))}</p></div>
+      ${can(S.me, 'newproject') ? '<a class="button primary" href="#/new">New project</a>' : ''}</div>
+    <div class="figures">
+      <a href="#/projects"><b>${live.length}</b><span>live project${live.length === 1 ? '' : 's'}</span></a>
+      <a href="#/projects"><b>${myWeek.toFixed(1)}</b><span>hours you've logged this week</span></a>
+      ${isMgr ? `<a href="#/reports"><b>${money(unpaid)}</b><span>invoiced and not yet paid</span></a>` : ''}
+      <a href="#/dashboard" class="${openReq ? 'attn' : ''}"><b>${openReq}</b><span>open client request${openReq === 1 ? '' : 's'}</span></a>
+    </div>
+    <div class="dash-grid"><div class="dash-main">${await todayPanel()}</div><div class="dash-side">${await inboxPanels()}</div></div>
+    <div class="page-head sub"><h2>Your projects</h2><a href="#/projects">All projects</a></div>
+    <div class="cards">${live.sort((a, b) => b.number.localeCompare(a.number)).slice(0, 6).map(projectCard).join('') || '<p class="empty">No projects yet.</p>'}</div>
+  </section>`;
+  bindInbox(() => { renderDashboard(); drawBadge(); });
+  drawBadge();
+}
+
+async function renderMessages() {
+  main().innerHTML = `<section class="page"><div class="page-head"><div><h1>Messages</h1><p class="muted">Direct messages from the team and requests from clients. Each project's Messages section has its full history.</p></div></div>
+    <div class="msgpage">${await inboxPanels(30)}</div></section>`;
+  bindInbox(() => { renderMessages(); drawBadge(); });
+  drawBadge();
+}
+
 async function renderProjects() {
   const list = await S.store.listProjects();
   const q = sget('ao.q') || '';
   const showDone = sget('ao.done') === '1';
+  const view = sget('ao.view') || 'cards';
+  const stage = sget('ao.stage') || '';
   const isMgr = S.me.role === 'manager';
   const filtered = list
     .filter(p => showDone || !['Complete'].includes(p.status))
+    .filter(p => !stage || p.status === stage)
     .filter(p => !q || `${p.number} ${p.name} ${p.client?.name} ${p.siteAddress}`.toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => b.number.localeCompare(a.number));
   main().innerHTML = `
   <section class="page">
     <div class="page-head">
-      <div><h1>${S.store.settings().singleUser ? 'Projects' : isMgr ? 'All projects' : 'My projects'}</h1><p class="muted">${S.store.settings().singleUser ? '' : isMgr ? 'You can see every project as a manager.' : 'Projects you are assigned to.'}</p></div>
-      ${can(S.me, 'newproject') ? '<a class="button primary" href="#/new">+ New project</a>' : ''}
+      <div><h1>${S.store.settings().singleUser ? 'Projects' : isMgr ? 'All projects' : 'My projects'}</h1><p class="muted">${S.store.settings().singleUser ? `${filtered.length} shown` : isMgr ? 'As a manager you can see every project.' : 'Projects you are assigned to.'}</p></div>
+      ${can(S.me, 'newproject') ? '<a class="button primary" href="#/new">New project</a>' : ''}
     </div>
-    ${await inboxPanels()}
-    ${await todayPanel()}
-    <div class="toolbar"><input type="search" id="q" placeholder="Search number, name, client or address" value="${esc(q)}">
-      <label class="check"><input type="checkbox" id="done"${showDone ? ' checked' : ''}> <span>Show completed</span></label></div>
-    <div class="cards">${filtered.map(projectCard).join('') || '<p class="empty">No projects yet.</p>'}</div>
+    <div class="toolbar"><input type="search" id="q" placeholder="Search by number, name, client or address" value="${esc(q)}">
+      <select id="stage" aria-label="Stage"><option value="">All stages</option>${[...STAGE_LIST, 'On site', 'Complete', 'On hold'].map(st => `<option${st === stage ? ' selected' : ''}>${esc(st)}</option>`).join('')}</select>
+      <label class="check"><input type="checkbox" id="done"${showDone ? ' checked' : ''}> <span>Show completed</span></label>
+      <div class="seg" role="group" aria-label="View"><button data-view="cards" class="${view === 'cards' ? 'on' : ''}">Cards</button><button data-view="list" class="${view === 'list' ? 'on' : ''}">List</button></div></div>
+    ${view === 'list' ? `<div class="scrollx"><table class="table plist-table"><thead><tr><th>No.</th><th>Project</th><th>Client</th><th>Stages</th><th>Next</th></tr></thead><tbody>
+      ${filtered.map(p => { const next = (p.checklist || []).filter(c => !c.managerOnly || isMgr).find(c => !c.done); return `<tr data-href="#/p/${esc(p.id)}"><td><span class="num">${esc(p.number)}</span></td><td><a href="#/p/${esc(p.id)}"><b>${esc(p.name)}</b></a><br><small class="muted">${esc(p.siteAddress)}</small></td>
+        <td>${esc(p.client?.name || '')}</td><td>${stageTrack(p, true)}</td><td class="small">${esc(next?.label || 'All done')}</td></tr>`; }).join('') || '<tr><td colspan="5" class="empty">No projects match.</td></tr>'}</tbody></table></div>`
+      : `<div class="cards">${filtered.map(projectCard).join('') || '<p class="empty">No projects match.</p>'}</div>`}
   </section>`;
-  bindInbox(() => { renderProjects(); drawBadge(); });
-  drawBadge();
   $('#q').addEventListener('input', e => { sset('ao.q', e.target.value); renderProjects().then(() => { const i = $('#q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); });
   $('#done').addEventListener('change', e => { sset('ao.done', e.target.checked ? '1' : '0'); renderProjects(); });
+  $('#stage').addEventListener('change', e => { sset('ao.stage', e.target.value); renderProjects(); });
+  $$('[data-view]').forEach(b => b.addEventListener('click', () => { sset('ao.view', b.dataset.view); renderProjects(); }));
+  $$('tr[data-href]').forEach(tr => tr.addEventListener('click', e => { if (!e.target.closest('a')) location.hash = tr.dataset.href; }));
 }
 
 function projectCard(p) {
   const items = (p.checklist || []).filter(c => !c.managerOnly || S.me.role === 'manager');
-  const done = items.filter(c => c.done).length;
-  const pct = items.length ? Math.round(done / items.length * 100) : 0;
   const next = items.find(c => !c.done);
   const clocked = S.openLog?.projectId === p.id;
   return `<a class="card project" href="#/p/${esc(p.id)}">
-    <div class="card-top"><span class="num">${esc(p.number)}</span><span class="pill">${esc(p.status || 'Active')}</span>${clocked ? '<span class="pill live">Clocked in</span>' : ''}</div>
+    <div class="card-top"><span class="num">${esc(p.number)}</span>${clocked ? '<span class="pill live">Clocked in</span>' : ''}<span class="card-stage">${esc(p.status || '')}</span></div>
     <h3>${esc(p.name)}</h3>
     <p class="addr">${esc(p.siteAddress)}</p>
-    <p class="muted">${esc(p.client?.name || '')} · ${esc(PROJECT_TYPES[p.type] || '')}</p>
-    <div class="bar"><span style="width:${pct}%"></span></div>
-    <p class="small muted">${pct}% · Next: ${esc(next?.label || 'all done')}</p>
+    <p class="muted small">${esc(p.client?.name || '')}</p>
+    ${stageTrack(p, true)}
+    <p class="next"><span>Next</span> ${esc(next?.label || 'All done')}</p>
     ${S.store.settings().singleUser ? '' : `<div class="avatars">${(p.members || []).map(id => `<span title="${esc(userName(id))}">${esc(initials(userName(id)))}</span>`).join('')}</div>`}
   </a>`;
 }
@@ -233,7 +307,7 @@ async function renderNewProject() {
   const staff = S.users.filter(u => u.active !== false);
   main().innerHTML = `
   <section class="page narrow">
-    <a href="#/projects" class="back">← Projects</a>
+    <a href="#/projects" class="back">Projects</a>
     <h1>New project <span class="num big">${esc(number)}</span></h1>
     <p class="muted">The next project number is allocated when you save. A checklist, timeline and document folders are set up from what you enter.</p>
     <form id="np" class="grid2">
