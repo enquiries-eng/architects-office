@@ -49,6 +49,22 @@ export function createLocalStore() {
       db.users.forEach(u => { if (u.role !== 'manager') u.perms = [...new Set([...(u.perms || []), 'requests'])]; });
       db.permsV4 = true; save();
     }
+    // Demo data made by an earlier version: add the sample message and client request once.
+    if (!db.demoV5) {
+      const mgr = db.users.find(u => u.username === 'manager'), sam = db.users.find(u => u.username === 'sam');
+      const first = db.projects.find(p => p.name === 'Two storey side extension');
+      if (mgr && sam && first) {
+        const now = new Date().toISOString();
+        if (!db.messages.some(m => m.from === sam.id)) {
+          db.messages.push({ id: uid(), from: sam.id, to: mgr.id, projectId: first.id, kind: 'message', body: 'The neighbour at no. 12 has asked for a copy of the party wall notice drawings. OK to send?', createdAt: now, readAt: null });
+        }
+        if (!db.entries.some(e => e.section === 'clientRequest' && e.projectId === first.id)) {
+          db.entries.push({ id: uid(), projectId: first.id, section: 'clientRequest', userId: mgr.id, byClient: true, createdAt: now, updatedAt: now, name: 'J Carter', text: 'Could we move the kitchen window 600 mm to the left and add a roof lantern over the dining area?', status: 'new', unread: true, messages: [] });
+        }
+        if (!first.portal?.enabled) first.portal = { enabled: true, token: first.portal?.token || 'dec0de00000000000000000000000000000000000000000d' };
+      }
+      db.demoV5 = true; save();
+    }
     const sessionId = safeGet('ao.session');
     me = db.users.find(u => u.id === sessionId && u.active !== false) || null;
   }
