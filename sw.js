@@ -1,6 +1,6 @@
 // Caches the app shell so it opens without signal. Data always comes from the network.
-const CACHE = 'ao-3fda378fc3';
-const SHELL = ['./', './index.html', './app.ed4a969e1e04.js', './styles.73d6480b0932.css', './manifest.webmanifest', './icon.svg'];
+const CACHE = 'ao-e6ff5744bd';
+const SHELL = ['./', './index.html', './app.051cd8b50052.js', './styles.73d6480b0932.css', './manifest.webmanifest', './icon.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
