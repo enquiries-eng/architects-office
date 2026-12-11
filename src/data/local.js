@@ -44,6 +44,11 @@ export function createLocalStore() {
       db.users.forEach(u => { if (u.role !== 'manager') u.perms = [...new Set([...(u.perms || []), 'visits', 'portal'])]; });
       db.permsV3 = true; save();
     }
+    db.messages ||= [];
+    if (!db.permsV4) {
+      db.users.forEach(u => { if (u.role !== 'manager') u.perms = [...new Set([...(u.perms || []), 'requests'])]; });
+      db.permsV4 = true; save();
+    }
     const sessionId = safeGet('ao.session');
     me = db.users.find(u => u.id === sessionId && u.active !== false) || null;
   }
@@ -137,6 +142,18 @@ export function createLocalStore() {
     },
     async fileBlob(doc) { return idb('get', doc.id); },
 
+    // Direct messages between team members.
+    async listMessages() { return structuredClone(db.messages.filter(m => m.to === me.id || m.from === me.id)); },
+    async sendMessage({ to, body, projectId = null, kind = 'message', ref = null }) {
+      const m = { id: uid(), from: me.id, to, body, projectId, kind, ref, createdAt: new Date().toISOString(), readAt: null };
+      db.messages.push(m); save(); emit({ remote: true, messages: true });
+      return structuredClone(m);
+    },
+    async markRead(id) {
+      const m = db.messages.find(x => x.id === id && x.to === me.id);
+      if (m && !m.readAt) { m.readAt = new Date().toISOString(); save(); emit({ messages: true }); }
+    },
+
     // Client portal. In demo mode it only works in this browser.
     async portalGet(token) {
       const p = db.projects.find(x => x.portal?.enabled && x.portal.token === token);
@@ -150,6 +167,35 @@ export function createLocalStore() {
       if (!['approved', 'changes', 'rejected'].includes(status)) throw new Error('Bad decision');
       Object.assign(a, { status, approverName: name, comments, signature, decidedAt: new Date().toISOString().slice(0, 10), method: 'Client portal', updatedAt: new Date().toISOString() });
       db.activity.push({ id: uid(), projectId: p.id, userId: p.createdBy, byClient: true, createdAt: new Date().toISOString(), action: 'Client decision via portal', detail: `${a.item}: ${status} (${name})` });
+      save(); emit({ remote: true, projectId: p.id });
+      return true;
+    },
+    async portalComment(token, { id, text, name }) {
+      const p = db.projects.find(x => x.portal?.enabled && x.portal.token === token);
+      if (!p) throw new Error('This link is not valid.');
+      text = String(text || '').trim().slice(0, 4000); name = String(name || '').trim().slice(0, 120);
+      if (!text || name.length < 2) throw new Error('Please add your name and a message.');
+      const now = new Date().toISOString();
+      if (id) {
+        const r = db.entries.find(e => e.id === id && e.projectId === p.id && e.section === 'clientRequest');
+        if (!r) throw new Error('Not found');
+        r.messages = [...(r.messages || []), { from: 'client', name, text, at: now }];
+        r.unread = true; r.updatedAt = now;
+      } else {
+        db.entries.push({ id: uid(), projectId: p.id, section: 'clientRequest', userId: p.createdBy, byClient: true, createdAt: now, updatedAt: now, text, name, status: 'new', unread: true, messages: [] });
+      }
+      db.activity.push({ id: uid(), projectId: p.id, userId: p.createdBy, byClient: true, createdAt: now, action: id ? 'Client replied via portal' : 'Client request via portal', detail: text.slice(0, 120) });
+      save(); emit({ remote: true, projectId: p.id });
+      return true;
+    },
+    async portalVariation(token, id, { decision, name, signature, comments }) {
+      const p = db.projects.find(x => x.portal?.enabled && x.portal.token === token);
+      const r = p && db.entries.find(e => e.id === id && e.projectId === p.id && e.section === 'clientRequest' && e.status === 'quoted');
+      if (!r) throw new Error('Nothing to approve.');
+      if (!['approved', 'declined'].includes(decision)) throw new Error('Bad decision');
+      const now = new Date().toISOString();
+      Object.assign(r, { status: decision, unread: true, clientDecision: { name, signature, comments, at: now.slice(0, 10) }, updatedAt: now });
+      db.activity.push({ id: uid(), projectId: p.id, userId: p.createdBy, byClient: true, createdAt: now, action: `Client ${decision} additional fee via portal`, detail: `£${r.fee}: ${r.feeDescription || r.text}`.slice(0, 160) });
       save(); emit({ remote: true, projectId: p.id });
       return true;
     },

@@ -47,8 +47,10 @@ test('portal shows only whitelisted information', () => {
     { section: 'review', id: 'c', comments: 'internal' },
     { section: 'form', id: 'd', shared: false, sharedHtml: 'x' },
     { section: 'form', id: 'e', shared: true, sharedHtml: '<p>doc</p>', sharedTitle: 'Cert', values: { secret: 1 } },
+    { section: 'clientRequest', id: 'f', text: 'Move window', status: 'quoted', fee: 300, notes: [{ text: 'internal margin thoughts' }], hours: 6, messages: [{ from: 'team', name: 'A', text: 'Hi', at: 'x' }] },
   ], [], { practice: 'P', paymentDetails: 'bank' });
   const json = JSON.stringify(raw);
-  for (const bad of ['£60k', 'Neighbour', 'internal', 'Internal', 'bank', 'Fee proposal issued', 'secret', 'c@x.com']) assert.ok(!json.includes(bad), bad);
-  assert.equal(raw.entries.length, 2);
+  for (const bad of ['£60k', 'Neighbour', 'internal', 'Internal', 'bank', 'Fee proposal issued', 'secret', 'c@x.com', 'margin', '"hours"']) assert.ok(!json.includes(bad), bad);
+  assert.equal(raw.entries.length, 3);
+  assert.equal(raw.entries.find(e => e.section === 'clientRequest').fee, 300);
 });

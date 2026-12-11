@@ -36,6 +36,7 @@ export function createSupabaseStore({ url, key, domain }) {
     channel = sb.channel('ao-changes')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'projects' }, p => emit({ remote: true, projectId: p.new?.id || p.old?.id }))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'records' }, p => emit({ remote: true, projectId: p.new?.project_id || p.old?.project_id }))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, () => emit({ remote: true, messages: true }))
       .subscribe();
   }
   const emit = what => listeners.forEach(fn => fn(what));
@@ -157,6 +158,24 @@ export function createSupabaseStore({ url, key, domain }) {
         throw new Error('Email not sent: ' + msg);
       }
       return data;
+    },
+    // Direct messages between team members (table "messages", visible only to sender and recipient).
+    async listMessages() {
+      const { data, error } = await sb.from('messages').select('*').or(`to_user.eq.${me.id},from_user.eq.${me.id}`).order('created_at', { ascending: false }).limit(300);
+      fail(error);
+      return data.map(m => ({ id: m.id, from: m.from_user, to: m.to_user, body: m.body, projectId: m.project_id, kind: m.kind, ref: m.ref, createdAt: m.created_at, readAt: m.read_at }));
+    },
+    async sendMessage({ to, body, projectId = null, kind = 'message', ref = null }) {
+      fail((await sb.from('messages').insert({ from_user: me.id, to_user: to, body, project_id: projectId, kind, ref })).error);
+    },
+    async markRead(id) { fail((await sb.from('messages').update({ read_at: new Date().toISOString() }).eq('id', id).eq('to_user', me.id)).error); },
+    async portalComment(token, { id, text, name }) {
+      fail((await sb.rpc('portal_comment', { p_token: token, p_id: id || null, p_text: text, p_name: name })).error);
+      return true;
+    },
+    async portalVariation(token, id, { decision, name, signature, comments }) {
+      fail((await sb.rpc('portal_variation', { p_token: token, p_id: id, p_decision: decision, p_name: name, p_signature: signature || '', p_comments: comments || '' })).error);
+      return true;
     },
     // Client portal: anonymous access through security-definer functions (see schema.sql).
     async portalGet(token) {

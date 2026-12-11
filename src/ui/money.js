@@ -12,6 +12,11 @@ const vatDefault = () => (S.store.settings().vatRegistered ? 20 : 0);
 
 /** Fees agreed for each service: from the latest appointment contract, else an accepted proposal. */
 export function feeSchedule(entries) {
+  const vars = entries('clientRequest').filter(r => ['approved', 'instructed', 'done'].includes(r.status) && Number(r.fee) > 0)
+    .map(r => ({ key: 'var-' + r.id, label: `Additional work: ${(r.feeDescription || r.text).slice(0, 90)}`, fee: Number(r.fee) }));
+  return [...baseSchedule(entries), ...vars];
+}
+function baseSchedule(entries) {
   const appt = entries('form').filter(x => x.templateId === 'appointment' && x.status !== 'void').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
   if (appt) return SERVICES.filter(s => Number(appt.values?.[s.key]) > 0).map(s => ({ key: s.key, label: s.label, fee: Number(appt.values[s.key]) }));
   const prop = entries('proposal').find(p => p.status === 'accepted');

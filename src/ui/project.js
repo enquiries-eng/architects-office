@@ -12,6 +12,7 @@ import { emailDialog, signature } from './email.js';
 import { invoicesTab, proposalsTab, feeBar } from './money.js';
 import { visitsTab } from './visits.js';
 import { portalPanel, bindPortalPanel } from './portal.js';
+import { requestsTab, approvedVariations } from './requests.js';
 
 export const PROJECT_TABS = [
   ['overview', 'Overview', null],
@@ -24,6 +25,7 @@ export const PROJECT_TABS = [
   ['review', 'Review', 'review'],
   ['revisions', 'Revisions', 'revisions'],
   ['visits', 'Site visits', 'visits'],
+  ['requests', 'Client requests', 'requests'],
   ['approvals', 'Approvals', 'approvals'],
   ['pack', 'Planning pack', 'pack'],
   ['submissions', 'Submissions', 'submissions'],
@@ -64,6 +66,7 @@ export async function renderProject(main, id, tab) {
   const tabs = PROJECT_TABS.filter(([, , perm]) => !perm || can(S.me, perm));
   if (!tabs.find(t => t[0] === tab)) tab = 'overview';
   const clocked = S.openLog?.projectId === P.id;
+  const openReq = ent.filter(e => e.section === 'clientRequest' && ['new', 'approved', 'declined'].includes(e.status)).length;
   main.innerHTML = `
   <section class="page project-page">
     <a href="#/projects" class="back">← Projects</a>
@@ -77,7 +80,7 @@ export async function renderProject(main, id, tab) {
       </div>
     </div>
     <p id="refresh-hint" class="hint" hidden>Someone on the team has made changes. <a href="#" onclick="location.reload();return false">Refresh</a></p>
-    <nav class="tabs scroll">${tabs.map(([k, l]) => `<a href="#/p/${esc(P.id)}/${k}" class="${k === tab ? 'on' : ''}">${l}</a>`).join('')}</nav>
+    <nav class="tabs scroll">${tabs.map(([k, l]) => `<a href="#/p/${esc(P.id)}/${k}" class="${k === tab ? 'on' : ''}">${l}${k === 'requests' && openReq ? ` <span class="count">${openReq}</span>` : ''}</a>`).join('')}</nav>
     <div id="tab"></div>
   </section>`;
   $('[data-pclockin]')?.addEventListener('click', async () => { await clockIn(P); renderProject(main, id, tab); });
@@ -96,7 +99,7 @@ async function overview(el) {
   const pct = items.length ? Math.round(done / items.length * 100) : 0;
   const upcoming = upcomingDates();
   const single = !!S.store.settings().singleUser;
-  const fin = S.me.role === 'manager' ? await projectFinance(P, D.logs, entries('accounts'), entries('invoice')) : null;
+  const fin = S.me.role === 'manager' ? await projectFinance(P, D.logs, entries('accounts'), entries('invoice'), approvedVariations(entries('clientRequest'))) : null;
   el.innerHTML = `<div class="cols2">
     <div>
       <div class="panel"><div class="panel-head"><h2>Project details</h2>${S.me.role === 'manager' || can(S.me, 'newproject') ? '<button class="small" id="edit">Edit</button>' : ''}</div>
@@ -702,7 +705,7 @@ async function time(el) {
 async function accounts(el) {
   if (S.me.role !== 'manager') { el.innerHTML = '<p>Managers only.</p>'; return; }
   let acc = entries('accounts')[0] || { feeAgreed: 0, basis: 'Fixed fee', invoices: [], expenses: [] };
-  const f = await projectFinance(P, D.logs, entries('accounts'), entries('invoice'));
+  const f = await projectFinance(P, D.logs, entries('accounts'), entries('invoice'), approvedVariations(entries('clientRequest')));
   el.innerHTML = `<p class="muted">🔒 Only managers can see this tab and the accounts folders.</p>
     <div class="stats"><div><small>Fee agreed</small><b>${money(f.fee)}</b></div><div><small>Hours</small><b>${hours(f.hours)}</b></div><div><small>Staff cost</small><b>${money(f.cost)}</b></div>
       <div><small>Margin after costs</small><b class="${f.margin < 0 ? 'neg' : 'pos'}">${money(f.margin)}</b></div><div><small>Fee per hour worked</small><b>${f.hours ? money(f.perHour) : '—'}</b></div></div>
@@ -747,4 +750,5 @@ const TABS = {
   invoices: el => (S.me.role === 'manager' ? invoicesTab(el, api()) : (el.innerHTML = '<p>Managers only.</p>')),
   proposals: el => (S.me.role === 'manager' ? proposalsTab(el, api()) : (el.innerHTML = '<p>Managers only.</p>')),
   visits: el => visitsTab(el, api()),
+  requests: el => requestsTab(el, api()),
 };

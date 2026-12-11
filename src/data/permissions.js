@@ -20,6 +20,7 @@ export const MODULES = [
   { key: 'forms', label: 'Forms, contracts and certificates' },
   { key: 'visits', label: 'Site visit reports and snagging' },
   { key: 'portal', label: 'Client portal (turn on, share documents)' },
+  { key: 'requests', label: 'Client requests (reply, mark done)' },
   { key: 'time', label: 'Time recording' },
   { key: 'newproject', label: 'Create new projects' },
   { key: 'accounts', label: 'Accounts and fees', managerOnly: true },

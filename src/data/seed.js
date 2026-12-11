@@ -67,6 +67,8 @@ export async function seed(db, { hash, uid }) {
   ent('visit', { date: addDays(t, -8), stage: 'General progress', weather: 'Dry, overcast', present: 'Site manager', by: 'Sam Taylor', notes: 'Foundations for the side extension poured. Party wall at no. 12 unaffected; no new cracking seen.', photos: [],
     snags: [{ location: 'Rear garden', text: 'Spoil heap against neighbour\'s fence: move back 1 m', done: false }] }, -8);
   ent('utility', { service: 'Electricity', provider: 'National Grid Electricity Distribution', kind: 'Alteration / diversion', status: 'Quote received', applied: addDays(t, -40), quote: 1240, quoteExpiry: addDays(t, 50), files: [] });
+  ent('clientRequest', { byClient: true, userId: mgr.id, name: 'J Carter', text: 'Could we move the kitchen window 600 mm to the left and add a roof lantern over the dining area?', status: 'new', unread: true, messages: [] }, -1);
+  db.messages = [{ id: uid(), from: sam.id, to: mgr.id, projectId: first.id, kind: 'message', body: 'The neighbour at no. 12 has asked for a copy of the party wall notice drawings. OK to send?', createdAt: addDays(t, 0) + 'T08:30:00Z', readAt: null }];
   first.portal = { enabled: true, token: 'dec0de00000000000000000000000000000000000000000d' };
   db.entries.push({ id: uid(), projectId: first.id, section: 'submissions', userId: mgr.id, createdAt: addDays(t, -20) + 'T10:00:00Z',
     kind: 'planning', authority: 'Sandwell', reference: `DC/${yr}/00000`, submittedDate: addDays(t, -20), validatedDate: addDays(t, -13), decision: '', replies: [{ date: addDays(t, -13), summary: 'Validated. Case officer allocated.' }] });

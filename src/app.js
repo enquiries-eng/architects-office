@@ -10,6 +10,7 @@ import { renderProject, PROJECT_TABS } from './ui/project.js';
 import { ndssTool, validationTool, bregsTool } from './ui/tools.js';
 import { renderPortal } from './ui/portal.js';
 import { todayPanel } from './ui/today.js';
+import { inboxPanels, bindInbox, unreadCount, approvedVariations } from './ui/requests.js';
 import { runAutoReminders } from './ui/money.js';
 import { invoiceTotals } from './rules/money.js';
 import { makeBackup, restoreBackup, lastBackup, setLastBackup } from './data/backup.js';
@@ -79,6 +80,7 @@ function shell() {
     <a class="brand" href="#/projects"><span class="mark">AO</span><span><b>${esc(S.store.settings().practice || 'Architects Office')}</b>${(S.store.settings().practice || 'Architects Office') !== 'Architects Office' ? '<small>Architects Office</small>' : ''}</span></a>
     <nav class="mainnav">${navItems.filter(n => n[2]).map(([h, l]) => `<a href="${h}" data-nav="${h}">${l}</a>`).join('')}</nav>
     <div id="clock" class="clock"></div>
+    <a id="mailbadge" class="mailbadge" href="#/projects" title="Messages" hidden></a>
     <div class="who"><span>${esc(S.me.name)}<small>${S.me.role === 'manager' ? 'Manager' : 'Staff'}${S.store.mode === 'local' ? ' · demo data' : ''}</small></span><button class="small ghost" data-logout>Log out</button></div>
   </header>
   <main id="main"></main>`;
@@ -94,6 +96,15 @@ document.addEventListener('click', async e => {
     S.me = null; location.hash = '#/login'; renderLogin();
   }
 });
+
+export async function drawBadge() {
+  const b = $('#mailbadge');
+  if (!b || !S.me) return;
+  const n = await unreadCount();
+  b.hidden = !n;
+  b.textContent = `✉ ${n}`;
+  b.title = `${n} unread message${n === 1 ? '' : 's'}`;
+}
 
 // ---------- login ----------
 function renderLogin(msg = '') {
@@ -138,6 +149,7 @@ async function afterLogin() {
   S.users = await S.store.listUsers();
   await findOpenLog();
   shell();
+  drawBadge();
   runAutoReminders().then(n => { if (n) toast(`${n} payment reminder${n > 1 ? 's' : ''} sent automatically`); }).catch(() => {});
 }
 
@@ -185,11 +197,14 @@ async function renderProjects() {
       <div><h1>${S.store.settings().singleUser ? 'Projects' : isMgr ? 'All projects' : 'My projects'}</h1><p class="muted">${S.store.settings().singleUser ? '' : isMgr ? 'You can see every project as a manager.' : 'Projects you are assigned to.'}</p></div>
       ${can(S.me, 'newproject') ? '<a class="button primary" href="#/new">+ New project</a>' : ''}
     </div>
+    ${await inboxPanels()}
     ${await todayPanel()}
     <div class="toolbar"><input type="search" id="q" placeholder="Search number, name, client or address" value="${esc(q)}">
       <label class="check"><input type="checkbox" id="done"${showDone ? ' checked' : ''}> <span>Show completed</span></label></div>
     <div class="cards">${filtered.map(projectCard).join('') || '<p class="empty">No projects yet.</p>'}</div>
   </section>`;
+  bindInbox(() => { renderProjects(); drawBadge(); });
+  drawBadge();
   $('#q').addEventListener('input', e => { sset('ao.q', e.target.value); renderProjects().then(() => { const i = $('#q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); });
   $('#done').addEventListener('change', e => { sset('ao.done', e.target.checked ? '1' : '0'); renderProjects(); });
 }
@@ -315,13 +330,14 @@ async function editUser(u) {
 }
 
 // ---------- reports ----------
-export async function projectFinance(p, logs, accounts, invoiceEntries = []) {
+export async function projectFinance(p, logs, accounts, invoiceEntries = [], variations = []) {
   const rate = id => S.users.find(u => u.id === id)?.rate || 0;
   const mine = logs.filter(l => l.projectId === p.id);
   const h = mine.reduce((s, l) => s + logHours(l), 0);
   const cost = mine.reduce((s, l) => s + logHours(l) * rate(l.userId), 0);
   const acc = accounts.find(a => a.projectId === p.id) || {};
-  const fee = Number(acc.feeAgreed) || 0;
+  const extra = variations.filter(v => v.projectId === p.id || !v.projectId).reduce((s, v) => s + (Number(v.fee) || 0), 0);
+  const fee = (Number(acc.feeAgreed) || 0) + extra;
   const live = invoiceEntries.filter(i => i.projectId === p.id && ['issued', 'paid'].includes(i.status));
   const invoiced = (acc.invoices || []).reduce((s, i) => s + (Number(i.amount) || 0), 0) + live.reduce((s, i) => s + invoiceTotals(i).net, 0);
   const paid = (acc.invoices || []).filter(i => i.paid).reduce((s, i) => s + (Number(i.amount) || 0), 0) + live.filter(i => i.status === 'paid').reduce((s, i) => s + invoiceTotals(i).net, 0);
@@ -341,7 +357,8 @@ async function renderReports() {
   const accounts = allEntries.filter(e => e.section === 'accounts');
   const invoiceEntries = allEntries.filter(e => e.section === 'invoice');
   const rows = [];
-  for (const p of projects) rows.push({ p, f: await projectFinance(p, logs, accounts, invoiceEntries) });
+  const vars = approvedVariations(allEntries);
+  for (const p of projects) rows.push({ p, f: await projectFinance(p, logs, accounts, invoiceEntries, vars.filter(v => v.projectId === p.id)) });
   const tot = rows.reduce((a, { f }) => ({ hours: a.hours + f.hours, cost: a.cost + f.cost, fee: a.fee + f.fee, margin: a.margin + f.margin }), { hours: 0, cost: 0, fee: 0, margin: 0 });
   // Average hours per stage by project type, for pricing.
   const types = {};
@@ -444,6 +461,7 @@ function onRemoteChange(what) {
   pending = setTimeout(() => {
     const typing = document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
     if (document.querySelector('.modal-wrap') || typing) { const b = $('#refresh-hint'); if (b) b.hidden = false; return; }
+    drawBadge();
     if (what?.remote) render();
   }, 400);
 }

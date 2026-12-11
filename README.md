@@ -80,6 +80,16 @@ The wording is the practice's own plain English, not a copy of any published sta
 - The opening screen starts with **Today**: everything that needs doing across your projects, most urgent first. That covers overdue invoices, party wall replies and surveyor deadlines, council decisions due or overdue, sign-offs still waiting, utility enquiries to chase, insurance expiring, proposals with no answer, open snags, rectification periods ending, Land Registry titles still to check, and a backup reminder.
 - **Single-user mode** (Settings) hides the team features when it's just you.
 
+### Messages and client requests
+- **Messages**: anyone on the team can send a direct message to anyone else, optionally about a project. Messages show on the recipient's opening screen with an unread count in the header, and only the sender and recipient can read them.
+- **Client requests**: the client sends questions, comments or changes from the portal. They appear on the opening screen of everyone on the project, marked **Needs your decision** for managers, and in the project's **Client requests** tab.
+  1. The team can reply to the client (the client sees the reply in the portal) or add team-only notes.
+  2. A manager decides: **Quote additional fee** (hours × rate, or a set fee, plus VAT), **No extra fee**, or **Close**.
+  3. The client sees the fee in the portal and **approves it with a signature**, or declines or asks a question.
+  4. The manager **instructs the team to proceed**, choosing who does the work. The instruction arrives as a message on their opening screen, and the client is told the work is going ahead.
+  5. The person doing the work marks it **done**. The manager is told, and the client sees "Completed".
+- Approved additional fees are added to the fee agreed and appear as a stage on the **Invoices** tab, ready to invoice.
+
 ### Fee proposals and invoices (managers only)
 - **Fee proposals** work out hours for each service from the time similar projects actually took (when staff have clocked time), or from starting estimates, at your hourly rate. Edit, print or email the proposal.
   - **Accepted** records the fee and drafts the appointment contract with those fees filled in.

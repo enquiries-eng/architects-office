@@ -11,7 +11,7 @@ create table if not exists public.profiles (
   name text not null default '',
   role text not null default 'worker' check (role in ('manager', 'worker')),
   perms text[] not null default array['checklist','timeline','brief','research','concept','design','review','revisions',
-    'approvals','pack','submissions','correspondence','documents','checkers','partywall','providers','utilities','forms','visits','portal','time'],
+    'approvals','pack','submissions','correspondence','documents','checkers','partywall','providers','utilities','forms','visits','portal','requests','time'],
   active boolean not null default true,
   created_at timestamptz not null default now()
 );
@@ -210,10 +210,16 @@ begin
         when 'approvals' then jsonb_build_object('id', r.id, 'section', 'approvals', 'item', r.doc->>'item', 'note', r.doc->>'note', 'status', r.doc->>'status',
                                                  'requestedAt', r.doc->>'requestedAt', 'decidedAt', r.doc->>'decidedAt', 'approverName', r.doc->>'approverName', 'comments', r.doc->>'comments')
         when 'drawing' then jsonb_build_object('id', r.id, 'section', 'drawing', 'number', r.doc->>'number', 'title', r.doc->>'title', 'revs', r.doc->'revs')
+        when 'clientRequest' then jsonb_build_object('id', r.id, 'section', 'clientRequest', 'text', r.doc->>'text', 'name', r.doc->>'name', 'status', r.doc->>'status',
+                                                 'createdAt', r.created_at, 'fee', r.doc->'fee', 'vatRate', r.doc->'vatRate', 'feeDescription', r.doc->>'feeDescription', 'quotedAt', r.doc->>'quotedAt',
+                                                 'clientDecision', case when r.doc ? 'clientDecision' then jsonb_build_object('name', r.doc->'clientDecision'->>'name', 'at', r.doc->'clientDecision'->>'at') end,
+                                                 'instructedAt', r.doc->>'instructedAt', 'doneAt', r.doc->>'doneAt',
+                                                 'messages', (select coalesce(jsonb_agg(jsonb_build_object('from', m->>'from', 'name', m->>'name', 'text', m->>'text', 'at', m->>'at')), '[]'::jsonb) from jsonb_array_elements(coalesce(r.doc->'messages', '[]'::jsonb)) m))
         else jsonb_build_object('id', r.id, 'section', 'form', 'title', r.doc->>'sharedTitle', 'sharedHtml', r.doc->>'sharedHtml', 'issuedAt', r.doc->>'issuedAt') end), '[]'::jsonb)
       from records r where r.project_id = pr.id and r.col = 'entries' and not r.restricted
         and ((r.doc->>'section' = 'approvals' and r.doc->>'approverType' = 'client') or r.doc->>'section' = 'drawing'
-             or (r.doc->>'section' = 'form' and coalesce((r.doc->>'shared')::boolean, false)))),
+             or r.doc->>'section' = 'clientRequest'
+        or (r.doc->>'section' = 'form' and coalesce((r.doc->>'shared')::boolean, false)))),
     'files', (select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'name', r.doc->>'name', 'folder', r.doc->>'folder', 'size', r.doc->'size', 'createdAt', r.created_at)), '[]'::jsonb)
       from records r where r.project_id = pr.id and r.col = 'files' and not r.restricted and coalesce((r.doc->>'shared')::boolean, false))
   );
@@ -241,3 +247,74 @@ end $$;
 revoke all on function public.portal_project(text) from public;
 grant execute on function public.portal_get(text) to anon, authenticated;
 grant execute on function public.portal_approve(text, uuid, text, text, text, text) to anon, authenticated;
+
+-- Client comments, change requests and additional-fee approvals through the portal ---------------
+create or replace function public.portal_comment(p_token text, p_id uuid, p_text text, p_name text) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare pr projects; r records; owner uuid; msg text := left(trim(coalesce(p_text, '')), 4000); nm text := left(trim(coalesce(p_name, '')), 120);
+begin
+  pr := public.portal_project(p_token);
+  if pr.id is null then raise exception 'This link is not valid'; end if;
+  if msg = '' or length(nm) < 2 then raise exception 'Please add your name and a message'; end if;
+  owner := coalesce((pr.doc->>'createdBy')::uuid, pr.members[1]);
+  if p_id is null then
+    insert into records (col, project_id, user_id, doc) values ('entries', pr.id, owner,
+      jsonb_build_object('section', 'clientRequest', 'byClient', true, 'text', msg, 'name', nm, 'status', 'new', 'unread', true, 'messages', '[]'::jsonb));
+  else
+    select * into r from records where id = p_id and project_id = pr.id and col = 'entries' and doc->>'section' = 'clientRequest';
+    if r.id is null then raise exception 'Not found'; end if;
+    update records set doc = jsonb_set(doc, '{messages}', coalesce(doc->'messages', '[]'::jsonb) || jsonb_build_array(jsonb_build_object('from', 'client', 'name', nm, 'text', msg, 'at', now())))
+      || jsonb_build_object('unread', true), updated_at = now() where id = p_id;
+  end if;
+  insert into records (col, project_id, user_id, doc) values ('activity', pr.id, owner,
+    jsonb_build_object('action', case when p_id is null then 'Client request via portal' else 'Client replied via portal' end, 'byClient', true, 'detail', left(msg, 120)));
+  return true;
+end $$;
+
+create or replace function public.portal_variation(p_token text, p_id uuid, p_decision text, p_name text, p_signature text, p_comments text) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare pr projects; r records;
+begin
+  if p_decision not in ('approved', 'declined') then raise exception 'Invalid decision'; end if;
+  if length(trim(coalesce(p_name, ''))) < 2 then raise exception 'Please give your name'; end if;
+  pr := public.portal_project(p_token);
+  if pr.id is null then raise exception 'This link is not valid'; end if;
+  select * into r from records where id = p_id and project_id = pr.id and col = 'entries' and doc->>'section' = 'clientRequest' and doc->>'status' = 'quoted';
+  if r.id is null then raise exception 'Nothing to approve'; end if;
+  update records set doc = doc || jsonb_build_object('status', p_decision, 'unread', true, 'clientDecision', jsonb_build_object('name', left(p_name, 120),
+    'signature', left(coalesce(p_signature, ''), 300000), 'comments', left(coalesce(p_comments, ''), 4000), 'at', to_char(now() at time zone 'Europe/London', 'YYYY-MM-DD'))), updated_at = now()
+  where id = p_id;
+  insert into records (col, project_id, user_id, doc) values ('activity', pr.id, coalesce((pr.doc->>'createdBy')::uuid, pr.members[1]),
+    jsonb_build_object('action', 'Client ' || p_decision || ' additional fee via portal', 'byClient', true, 'detail', '£' || coalesce(r.doc->>'fee', '') || ': ' || left(coalesce(r.doc->>'feeDescription', r.doc->>'text'), 120)));
+  return true;
+end $$;
+
+grant execute on function public.portal_comment(text, uuid, text, text) to anon, authenticated;
+grant execute on function public.portal_variation(text, uuid, text, text, text, text) to anon, authenticated;
+
+-- Direct messages between team members ---------------------------------------------------------
+create table if not exists public.messages (
+  id uuid primary key default gen_random_uuid(),
+  from_user uuid not null default auth.uid() references public.profiles,
+  to_user uuid not null references public.profiles,
+  project_id uuid references public.projects on delete set null,
+  kind text not null default 'message',
+  ref uuid,
+  body text not null check (length(body) between 1 and 8000),
+  created_at timestamptz not null default now(),
+  read_at timestamptz
+);
+create index if not exists messages_to on public.messages (to_user, created_at desc);
+alter table public.messages enable row level security;
+drop policy if exists messages_read on public.messages;
+create policy messages_read on public.messages for select to authenticated using (to_user = auth.uid() or from_user = auth.uid());
+drop policy if exists messages_send on public.messages;
+create policy messages_send on public.messages for insert to authenticated
+  with check (from_user = auth.uid() and exists (select 1 from profiles where id = auth.uid() and active));
+revoke update on public.messages from authenticated;
+grant update (read_at) on public.messages to authenticated;
+drop policy if exists messages_mark_read on public.messages;
+create policy messages_mark_read on public.messages for update to authenticated using (to_user = auth.uid()) with check (to_user = auth.uid());
+do $$ begin
+  alter publication supabase_realtime add table public.messages;
+exception when duplicate_object then null; end $$;
