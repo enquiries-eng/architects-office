@@ -375,6 +375,11 @@ function renderSettings() {
       ${field('PI cover (£, each and every claim)', 'piCover', s.piCover || '', { type: 'number', num: true })}${field('Liability limit in appointments (£)', 'liabilityCap', s.liabilityCap || '', { type: 'number', num: true })}
       ${field('Hourly rate for extra work (£)', 'hourlyRate', s.hourlyRate || '', { type: 'number', num: true })}${field('Days to pay invoices', 'payDays', s.payDays || 14, { type: 'number', num: true })}
       ${field('Usual party wall surveyor', 'pwSurveyor', s.pwSurveyor || '')}${field('VAT registered', 'vatRegistered', s.vatRegistered, { type: 'checkbox' })}
+      <h3 class="full">Email</h3>
+      ${field('Email signature', 'emailSignature', s.emailSignature || '', { type: 'textarea', rows: 4, full: true, hint: 'Leave blank to use your name, the practice name, phone and email.' })}
+      ${field('Send a copy of every email to the practice email', 'emailCopy', s.emailCopy, { type: 'checkbox', full: true })}
+      ${S.store.mode === 'supabase' ? field('Direct sending is set up (send-email function and Resend; see README)', 'emailEnabled', s.emailEnabled, { type: 'checkbox', full: true })
+        : '<p class="full muted small">In demo mode, emails open in your own email app. Sending straight from the app needs the shared database and email sending set up (see README).</p>'}
       <div class="full actions"><button class="primary">Save</button></div></form>` : ''}
     ${S.store.mode === 'supabase' ? `<form id="pw" class="grid2"><h3 class="full">Your password</h3>${field('New password', 'password', '', { type: 'password', required: true })}<div class="actions"><button class="primary">Change password</button></div></form>` : ''}
     <h3>Connection</h3>

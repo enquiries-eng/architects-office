@@ -115,7 +115,7 @@ export function bregsTool(el, { value, onSave } = {}) {
 }
 
 // ---------------- Party wall ----------------
-export function partyWallTool(el, { project, practice, onSave }) {
+export function partyWallTool(el, { project, practice, onSave, onEmail }) {
   const pw = structuredClone(project.partyWall || { owners: [], notices: [] });
   pw.owners ||= []; pw.notices ||= [];
   const owner = id => pw.owners.find(o => o.id === id) || {};
@@ -133,7 +133,7 @@ export function partyWallTool(el, { project, practice, onSave }) {
         <div class="timeline-mini"><div><small>Sent</small><b>${day(n.sentDate)}</b><small>${esc(SERVICE_METHODS[n.method]?.label || '')}</small></div><div><small>Served</small><b>${day(d.served)}</b></div>
           <div><small>Reply due</small><b>${day(d.replyBy)}</b></div><div><small>Earliest start</small><b>${day(d.earliestStart)}</b></div>${d.lapses ? `<div><small>Lapses</small><b>${day(d.lapses)}</b></div>` : ''}</div>
         ${(d.flags || []).map(f => `<p class="flag ${f.level}">${esc(f.text)}</p>`).join('')}
-        <div class="actions"><button class="small" data-print="${esc(n.id)}">Print notice</button><button class="small" data-resp="${esc(n.id)}">Record reply</button><button class="small ghost" data-en="${esc(n.id)}">Edit</button><button class="small ghost" data-dn="${esc(n.id)}">Delete</button></div></article>`;
+        <div class="actions"><button class="small" data-print="${esc(n.id)}">Print notice</button>${onEmail ? `<button class="small" data-email="${esc(n.id)}">Email notice</button>` : ''}<button class="small" data-resp="${esc(n.id)}">Record reply</button><button class="small ghost" data-en="${esc(n.id)}">Edit</button><button class="small ghost" data-dn="${esc(n.id)}">Delete</button></div></article>`;
     }).join('')}`;
 
   const editOwner = async o => {
@@ -172,6 +172,10 @@ export function partyWallTool(el, { project, practice, onSave }) {
   $$('[data-print]', el).forEach(b => b.addEventListener('click', () => {
     const n = pw.notices.find(x => x.id === b.dataset.print);
     printOrSave(`${NOTICE_TYPES[n.type].short} notice ${owner(n.ownerId).name}`, noticeHtml({ notice: n, owner: owner(n.ownerId), project, practice }));
+  }));
+  $$('[data-email]', el).forEach(b => b.addEventListener('click', () => {
+    const n = pw.notices.find(x => x.id === b.dataset.email);
+    onEmail(n, owner(n.ownerId), noticeHtml({ notice: n, owner: owner(n.ownerId), project, practice }), NOTICE_TYPES[n.type].label);
   }));
   $$('[data-resp]', el).forEach(b => b.addEventListener('click', async () => {
     const n = pw.notices.find(x => x.id === b.dataset.resp);

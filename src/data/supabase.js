@@ -148,6 +148,16 @@ export function createSupabaseStore({ url, key, domain }) {
       fail((await sb.storage.from(BUCKET).upload(path, file, { contentType: file.type || 'application/octet-stream' })).error);
       return api.put('files', { id, projectId, folder, name: file.name, size: file.size, mime: file.type, path, restricted });
     },
+    // Sends through the send-email Edge Function (supabase/functions/send-email).
+    async sendEmail(payload) {
+      const { data, error } = await sb.functions.invoke('send-email', { body: payload });
+      if (error) {
+        let msg = error.message;
+        try { const j = await error.context?.json?.(); if (j?.error) msg = j.error; } catch { /* keep message */ }
+        throw new Error('Email not sent: ' + msg);
+      }
+      return data;
+    },
     async fileBlob(doc) {
       const { data, error } = await sb.storage.from(BUCKET).download(doc.path);
       fail(error);

@@ -2,7 +2,8 @@
 import { S, log, go, userName } from '../app.js';
 import { TEMPLATES, GROUPS, templateById, defaults, FORM_CSS, gbp } from '../rules/forms.js';
 import { today, daysBetween, addMonths } from '../rules/dates.js';
-import { esc, $, $$, toast, modal, field, day, nl2br, confirmBox, printOrSave, formData } from './dom.js';
+import { emailDialog, signature } from './email.js';
+import { esc, $, $$, toast, modal, field, day, nl2br, confirmBox, printOrSave, formData, scopeCss } from './dom.js';
 
 // ---------------- providers ----------------
 export const PROVIDER_TYPES = [
@@ -190,14 +191,14 @@ function formEditor(el, api, docId) {
   };
   el.innerHTML = `<a href="#/p/${esc(api.P.id)}/forms" class="back">← All forms</a>
     <div class="page-head"><h2>${esc(t.title)}${doc.number ? ` No. ${esc(doc.number)}` : ''} <span class="pill ${doc.status === 'issued' ? 'ok' : doc.status === 'void' ? 'bad' : 'warn'}">${STATUS_LABEL[doc.status]}</span></h2>
-      <div class="actions"><button id="save">Save</button>${doc.status === 'draft' ? '<button class="primary" id="issue">Save and mark issued</button>' : ''}<button id="print">Print</button>
+      <div class="actions"><button id="save">Save</button>${doc.status === 'draft' ? '<button class="primary" id="issue">Save and mark issued</button>' : ''}<button id="print">Print</button><button id="email">Email</button>
       ${doc.status !== 'void' && S.me.role === 'manager' ? '<button class="ghost" id="void">Void</button>' : ''}</div></div>
     ${doc.status === 'issued' ? `<p class="hint">Issued ${day(doc.issuedAt)} by ${esc(userName(doc.issuedBy))}. Changes after issue are recorded in the change log.</p>` : ''}
     <p class="muted small">These are the practice's own plain-English templates, not a copy of any published standard form. Have the appointment contract and certificates checked by your solicitor or professional body before first use.</p>
     <div class="form-edit"><form id="ff" class="panel grid2">${t.fields.map(fieldHtml).join('')}</form>
       <div class="panel preview"><div class="doc-preview" id="pv"></div></div></div>`;
   const form = $('#ff');
-  const draw = () => { $('#pv').innerHTML = `<style>${FORM_CSS.replace(/(^|})\s*([^{}@]+)\{/g, (m, a, sel) => `${a} ${sel.split(',').map(s => '.doc-preview ' + s.trim()).join(',')}{`)}</style>${t.render(values, ctx, doc)}`; };
+  const draw = () => { $('#pv').innerHTML = `<style>${scopeCss(FORM_CSS, '.doc-preview')}</style>${t.render(values, ctx, doc)}`; };
   draw();
   form.addEventListener('input', () => { values = { ...values, ...formData(form) }; draw(); });
   form.addEventListener('change', () => { values = { ...values, ...formData(form) }; draw(); });
@@ -216,6 +217,20 @@ function formEditor(el, api, docId) {
   $('#void')?.addEventListener('click', async () => {
     if (!await confirmBox('Void this document? It stays on record but no longer counts.', 'Void')) return;
     await save({ status: 'void' }, 'Voided'); api.rerender();
+  });
+  $('#email').addEventListener('click', () => {
+    const v = { ...values, ...formData(form) };
+    const ownerRec = ctx.owners.find(o => o.id === v.owner);
+    const contractor = ctx.providers.find(p => p.id === v.contractor);
+    const to = t.group === 'Party wall' ? [ownerRec?.email] : t.group === 'Contract administration' ? [api.P.client?.email, contractor?.email] : t.id === 'appointment' ? [api.P.client?.email] : [];
+    const name = t.group === 'Party wall' ? (ownerRec?.name || v.ownerName || '') : t.id === 'pcc' ? '' : (api.P.client?.name || '');
+    const title = `${t.title}${doc.number ? ' No. ' + doc.number : ''}`;
+    const intro = t.group === 'Party wall'
+      ? `Please find attached a ${t.title.replace(/ \(.*\)/, '').toLowerCase()} under the Party Wall etc. Act 1996 about proposed work at ${api.P.siteAddress}.${/notice/i.test(t.title) ? ' Please read it and reply within 14 days using the acknowledgement form.' : ''}`
+      : t.id === 'appointment' ? `Please find attached our appointment contract for ${api.P.name}, ${api.P.siteAddress}. Please read it, sign it and return a copy. Do get in touch if you have any questions.`
+      : `Please find attached the ${title.toLowerCase()} for ${api.P.name}, ${api.P.siteAddress}.`;
+    emailDialog({ api, to: to.filter(Boolean), subject: `${api.P.number} ${api.P.name}: ${title}`, body: `Dear ${name || 'Sir or Madam'},\n\n${intro}\n\nKind regards\n${signature()}`,
+      doc: { title, html: t.render(v, ctx, doc), css: FORM_CSS } });
   });
   $('#print').addEventListener('click', () => printOrSave(`${api.P.number} ${t.title}${doc.number ? ' ' + doc.number : ''}`, t.render({ ...values, ...formData(form) }, ctx, doc), FORM_CSS));
 }

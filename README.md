@@ -76,6 +76,15 @@ Templates fill in from the project and the practice details (Settings), then you
 
 The wording is the practice's own plain English, not a copy of any published standard form (JCT, RIBA or UK Finance). Have it checked by a solicitor or your professional body before first use.
 
+### Email
+- An **Email** button sits next to Print on every form and certificate, Party Wall notice, approval and drawing issue sheet. **Write email** on Correspondence sends anything else, with project files attached if you want.
+- Documents are attached as **A4 PDFs**. The project's contacts (client, providers, adjoining owners) are offered as one-click recipients, and the subject and message are filled in for you.
+- Every email is filed in the project's **Correspondence**, with the PDF saved in the Correspondence folder.
+- **Sending straight from the app** needs the shared database and the email set-up below.
+- Without that set-up, **Open in email app** is used:
+  - On a phone, or in the Android app, it opens the share sheet with the PDF attached.
+  - On a computer, it saves the PDF and opens your email program with the address, subject and message filled in, ready for you to attach the PDF.
+
 ### Checkers
 - **NDSS**: checks each dwelling's gross internal area against its bedroom, bedspace and storey count, plus built-in storage, bedroom areas and widths (2.75 m for the main double), bedspace totals and ceiling height (2.3 m over 75% of the GIA). It takes any number of units and prints a schedule.
 - **Validation list**: the national list plus the local lists for **Sandwell** (codes M1 to M17, from the September 2023 checklist) and **Walsall** (codes LV8 to LV30, from the March 2024 guide). **Dudley**, **Birmingham** (which adds the NDSS Residential Standards Statement and CIL) and **Wolverhampton** use the shared Black Country triggers and link to each council's current list.
@@ -106,6 +115,15 @@ The wording is the practice's own plain English, not a copy of any published sta
    - on each device, open the login screen, tap **Connection settings** and paste them in.
 6. Create the first account, which becomes the **manager**. Easiest: in Supabase, open **Authentication → Users → Add user** and enter `yourname@architects-office.local` with a password. Then log in to the app as `yourname`.
 7. As manager, open **Users → Add user** for each member of staff, then add them to projects from each project's overview.
+
+### Sending email from the app (optional)
+
+1. Create a free account at https://resend.com. Add and **verify your practice's domain** by adding the DNS records it gives you, then create an **API key** with sending access.
+2. In Supabase, open **Edge Functions → Deploy a new function → Via editor**. Name it `send-email`, paste in [`supabase/functions/send-email/index.ts`](supabase/functions/send-email/index.ts), and deploy it. Leave JWT verification on.
+3. In **Edge Functions → Secrets**, add `RESEND_API_KEY` (your key) and `EMAIL_FROM` (for example `Your Practice <office@yourpractice.co.uk>`, on the verified domain).
+4. In the app, as manager, open **Settings → Email**, tick **Direct sending is set up**, and make sure the practice email is filled in, because replies go there. Optionally tick **Send a copy of every email to the practice email**.
+
+Only signed-in staff with an active account can send. The function refuses everyone else.
 
 The anon key is designed to be public. What each person can see is enforced by the row-level security rules in `schema.sql`.
 

@@ -8,6 +8,7 @@ import { esc, $, $$, toast, modal, field, money, hours, day, nl2br, confirmBox, 
 import { sget, sset } from './dom.js';
 import { ndssTool, validationTool, bregsTool, partyWallTool } from './tools.js';
 import { providersTab, utilitiesTab, formsTab, pickTemplate, extraDates } from './extra.js';
+import { emailDialog, signature } from './email.js';
 
 export const PROJECT_TABS = [
   ['overview', 'Overview', null],
@@ -328,11 +329,11 @@ function genericSection(name) {
   return async el => {
     let list = entries(name).sort((a, b) => (b.date || b.createdAt).localeCompare(a.date || a.createdAt));
     const groups = cfg.group ? [...new Set(list.map(x => x[cfg.group] || 'Other'))] : [null];
-    el.innerHTML = `<div class="page-head"><p class="muted">${esc(cfg.intro)}</p><button class="primary" id="add">+ Add</button></div>
+    el.innerHTML = `<div class="page-head"><p class="muted">${esc(cfg.intro)}</p><div>${name === 'correspondence' ? '<button id="write">✉ Write email</button> ' : ''}<button class="primary" id="add">+ Add</button></div></div>
       ${list.length ? groups.map(g => `${g ? `<h2 class="group">${esc(g)}</h2>` : ''}<div class="entries">${list.filter(x => !g || (x[cfg.group] || 'Other') === g).map(x => `
         <article class="panel entry"><div class="panel-head"><h3>${name === 'correspondence' ? `<span class="pill ${x.direction === 'in' ? '' : 'out'}">${x.direction === 'in' ? 'In' : 'Out'}</span> ` : ''}${esc(x.title || x.subject || '(untitled)')}</h3>
         <div>${x.status ? `<span class="pill">${esc(x.status)}</span>` : ''} <button class="small ghost" data-edit="${esc(x.id)}">Edit</button></div></div>
-        ${name === 'correspondence' ? `<p class="muted small">${day(x.date)} · ${esc(x.method)} · ${x.direction === 'in' ? 'from' : 'to'} ${esc(x.with)}</p>` : x.date ? `<p class="muted small">${day(x.date)}</p>` : ''}
+        ${name === 'correspondence' ? `<p class="muted small">${day(x.date)} · ${esc(x.method)} · ${x.direction === 'in' ? 'from' : 'to'} ${esc(x.with)}${x.emailStatus === 'sent' ? ' · <span class="pill ok">sent from app</span>' : x.emailStatus ? ' · <span class="pill warn">opened in email app</span>' : ''}</p>` : x.date ? `<p class="muted small">${day(x.date)}</p>` : ''}
         <p>${nl2br(x.body || x.summary || '')}</p>${filesLinks(x.files)}${stamp(x)}</article>`).join('')}</div>`).join('') : '<p class="empty">Nothing recorded yet.</p>'}`;
     bindFiles(el);
     const edit = async x => {
@@ -344,6 +345,7 @@ function genericSection(name) {
       rerender();
     };
     $('#add').addEventListener('click', () => edit(null));
+    $('#write')?.addEventListener('click', () => emailDialog({ api: api(), to: [], subject: `${P.number} ${P.name}: `, body: `\n\nKind regards\n${signature()}` }));
     $$('[data-edit]', el).forEach(b => b.addEventListener('click', () => edit(list.find(x => x.id === b.dataset.edit))));
   };
 }
@@ -387,7 +389,7 @@ export function nextRev(revs, prefix = 'P') {
 async function revisions(el) {
   const list = entries('drawing').sort((a, b) => String(a.number).localeCompare(String(b.number), undefined, { numeric: true }));
   el.innerHTML = `<div class="page-head"><p class="muted">Drawing register. Each revision records who changed what and why, so there's one current version.</p>
-    <div><button id="issue" class="ghost">Print issue sheet</button> <button class="primary" id="add">+ Add drawing</button></div></div>
+    <div><button id="issue" class="ghost">Print issue sheet</button> <button id="mailissue" class="ghost">Email issue sheet</button> <button class="primary" id="add">+ Add drawing</button></div></div>
     <table class="table"><thead><tr><th>No.</th><th>Title</th><th>Scale / size</th><th>Current</th><th>Last change</th><th></th></tr></thead><tbody>
     ${list.map(d => { const cur = (d.revs || []).at(-1); return `<tr><td><b>${esc(d.number)}</b></td><td>${esc(d.title)}</td><td>${esc(d.scale || '')} ${esc(d.size || '')}</td>
       <td>${cur ? `<span class="pill">${esc(cur.rev)}</span> <small>${esc(REV_STATUS[cur.rev[0]] || '')}</small>` : '—'}</td>
@@ -415,6 +417,10 @@ async function revisions(el) {
     const d = list.find(x => x.id === b.dataset.hist);
     modal(`${d.number} ${d.title}`, `<table class="table"><thead><tr><th>Rev</th><th>Date</th><th>By</th><th>Change</th></tr></thead><tbody>${[...d.revs].reverse().map(r => `<tr><td>${esc(r.rev)}</td><td>${day(r.date)}</td><td>${esc(userName(r.by))}</td><td>${esc(r.note)}</td></tr>`).join('')}</tbody></table>`, { submit: null });
   }));
+  const issueHtml = () => `<h1>Drawing issue sheet</h1><p><b>${esc(P.number)} ${esc(P.name)}</b><br>${esc(P.siteAddress)}<br>Client: ${esc(P.client?.name)}<br>Date: ${day(today())}</p>
+    <table><tr><th>Drawing</th><th>Title</th><th>Scale</th><th>Size</th><th>Rev</th><th>Status</th></tr>${list.map(d => { const c = d.revs.at(-1); return `<tr><td>${esc(d.number)}</td><td>${esc(d.title)}</td><td>${esc(d.scale)}</td><td>${esc(d.size)}</td><td>${esc(c?.rev)}</td><td>${esc(REV_STATUS[c?.rev?.[0]] || '')}</td></tr>`; }).join('')}</table>`;
+  $('#mailissue').addEventListener('click', () => emailDialog({ api: api(), to: [P.client?.email].filter(Boolean), subject: `${P.number} ${P.name}: drawing issue`,
+    body: `Dear ${P.client?.name || ''},\n\nPlease find attached the current drawing issue sheet for ${P.name}. The drawings listed are attached or will follow.\n\nKind regards\n${signature()}`, doc: { title: 'Drawing issue sheet', html: issueHtml() } }));
   $('#issue').addEventListener('click', () => printOrSave(`${P.number} drawing issue sheet`, `<h1>Drawing issue sheet</h1><p><b>${esc(P.number)} ${esc(P.name)}</b><br>${esc(P.siteAddress)}<br>Client: ${esc(P.client?.name)}<br>Date: ${day(today())}</p>
     <table><tr><th>Drawing</th><th>Title</th><th>Scale</th><th>Size</th><th>Rev</th><th>Status</th></tr>${list.map(d => { const c = d.revs.at(-1); return `<tr><td>${esc(d.number)}</td><td>${esc(d.title)}</td><td>${esc(d.scale)}</td><td>${esc(d.size)}</td><td>${esc(c?.rev)}</td><td>${esc(REV_STATUS[c?.rev?.[0]] || '')}</td></tr>`; }).join('')}</table>`));
 }
@@ -428,7 +434,7 @@ async function approvals(el) {
     ${list.map(a => `<tr><td><b>${esc(a.item)}</b>${a.note ? `<br><small class="muted">${esc(a.note)}</small>` : ''}</td><td>${a.approverType === 'senior' ? 'Senior' : 'Client'}${a.approverName ? `<br><small>${esc(a.approverName)}</small>` : ''}</td>
       <td>${day(a.requestedAt || a.createdAt)}</td><td><span class="pill ${a.status === 'approved' ? 'ok' : a.status === 'pending' ? 'warn' : 'bad'}">${esc(APPROVAL_STATUS[a.status] || a.status)}</span></td>
       <td class="small">${a.decidedAt ? `${day(a.decidedAt)} · ${esc(a.method || '')}<br>${esc(a.comments || '')}` : ''}${a.signature ? `<br><img class="sig" src="${esc(a.signature)}" alt="Signature">` : ''}</td>
-      <td>${a.status === 'pending' ? `<button class="small primary" data-decide="${esc(a.id)}">Record decision</button>` : `<button class="small ghost" data-print="${esc(a.id)}">Print</button>`}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">No sign-offs yet.</td></tr>'}
+      <td>${a.status === 'pending' ? `<button class="small primary" data-decide="${esc(a.id)}">Record decision</button> <button class="small" data-ask="${esc(a.id)}">Email request</button>` : `<button class="small ghost" data-print="${esc(a.id)}">Print</button> <button class="small ghost" data-mail="${esc(a.id)}">Email</button>`}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">No sign-offs yet.</td></tr>'}
     </tbody></table>`;
   $('#add').addEventListener('click', async () => {
     const r = await modal('Request sign-off', `${field('What needs signing off', 'item', '', { required: true, placeholder: 'e.g. Scheme drawings 101–106 rev P03' })}
@@ -449,6 +455,20 @@ async function approvals(el) {
     const { _form, ...v } = r;
     await putEntry('approvals', { ...a, ...v, signature: pad.data(), decidedBy: S.me.id }, 'Recorded sign-off', `${a.item}: ${APPROVAL_STATUS[v.status]}`);
     rerender();
+  }));
+  const approvalHtml = a => `<h1>Record of approval</h1><p><b>${esc(P.number)} ${esc(P.name)}</b><br>${esc(P.siteAddress)}</p>
+      <table><tr><th>Item</th><td>${esc(a.item)}</td></tr><tr><th>Decision</th><td>${esc(APPROVAL_STATUS[a.status])}</td></tr><tr><th>By</th><td>${esc(a.approverName)}</td></tr>
+      <tr><th>Date</th><td>${day(a.decidedAt)}</td></tr><tr><th>How</th><td>${esc(a.method)}</td></tr><tr><th>Comments</th><td>${nl2br(a.comments)}</td></tr></table>
+      ${a.signature ? `<p><img src="${a.signature}" style="max-width:300px"></p>` : ''}<p>Recorded by ${esc(userName(a.decidedBy))}.</p>`;
+  $$('[data-ask]', el).forEach(b => b.addEventListener('click', () => {
+    const a = list.find(x => x.id === b.dataset.ask);
+    emailDialog({ api: api(), to: a.approverType === 'client' ? [P.client?.email].filter(Boolean) : [], subject: `${P.number} ${P.name}: approval needed – ${a.item}`,
+      body: `Dear ${a.approverName || P.client?.name || ''},\n\nPlease could you review the following and confirm by replying to this email whether you approve it, or what changes you would like:\n\n${a.item}${a.note ? '\n' + a.note : ''}\n\nKind regards\n${signature()}` });
+  }));
+  $$('[data-mail]', el).forEach(b => b.addEventListener('click', () => {
+    const a = list.find(x => x.id === b.dataset.mail);
+    emailDialog({ api: api(), to: [P.client?.email].filter(Boolean), subject: `${P.number} ${P.name}: record of approval – ${a.item}`,
+      body: `Dear ${a.approverName || P.client?.name || ''},\n\nFor your records, please find attached confirmation of your decision on ${a.item}.\n\nKind regards\n${signature()}`, doc: { title: `Approval ${a.item}`, html: approvalHtml(a) } });
   }));
   $$('[data-print]', el).forEach(b => b.addEventListener('click', () => {
     const a = list.find(x => x.id === b.dataset.print);
@@ -603,6 +623,9 @@ async function partywall(el) {
   partyWallTool(el, {
     project: P, practice: S.store.settings().practice,
     onSave: async (pw, action, detail) => { await patch({ partyWall: pw }, action, detail); rerender(); },
+    onEmail: (n, o, html, title) => emailDialog({ api: api(), to: [o.email].filter(Boolean), subject: `${P.number} Party wall notice: ${o.property || o.address || ''}`,
+      body: `Dear ${o.name || 'Sir or Madam'},\n\nPlease find attached a ${title.toLowerCase()} under the Party Wall etc. Act 1996, about proposed work at ${P.siteAddress}. Please read it and reply within 14 days using the acknowledgement form.\n\nKind regards\n${signature()}`,
+      doc: { title: `${title} ${o.name || ''}`, html } }),
   });
   if (can(S.me, 'forms')) {
     forms.className = 'panel';

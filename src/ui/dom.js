@@ -104,11 +104,17 @@ export async function saveFile(name, blob) {
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 
-const PRINT_CSS = `@page{size:A4 portrait;margin:18mm 18mm 20mm}html{background:#fff}body{font:10.5pt/1.42 Georgia,serif;margin:0;color:#111;width:auto}
-tr,.sign,.box,.kv tr{page-break-inside:avoid;break-inside:avoid}h1,h2,h3{page-break-after:avoid;break-after:avoid}
-@media screen{body{width:210mm;min-height:297mm;margin:10mm auto;padding:18mm;box-sizing:border-box;box-shadow:0 2px 12px #0003}}h1{font-size:18pt;margin:0 0 4pt}h2{font-size:13pt;margin:14pt 0 6pt}
+export const BASE_DOC_CSS = `body{font:10.5pt/1.42 Georgia,serif;margin:0;color:#111}h1{font-size:18pt;margin:0 0 4pt}h2{font-size:13pt;margin:14pt 0 6pt}
 .box{border:1px solid #444;padding:8pt;min-height:40pt}.pagebreak{page-break-after:always;height:0}table{border-collapse:collapse;width:100%}
-td,th{border:1px solid #999;padding:4pt 6pt;text-align:left;font-size:10pt}.pass{color:#166534}.fail{color:#9f1239}`;
+td,th{border:1px solid #999;padding:4pt 6pt;text-align:left;font-size:10pt}.pass{color:#166534}.fail{color:#9f1239}
+tr,.sign,.box{page-break-inside:avoid;break-inside:avoid}h1,h2,h3{page-break-after:avoid;break-after:avoid}`;
+const PRINT_CSS = `@page{size:A4 portrait;margin:18mm 18mm 20mm}html{background:#fff}${BASE_DOC_CSS}
+@media screen{body{width:210mm;min-height:297mm;margin:10mm auto;padding:18mm;box-sizing:border-box;box-shadow:0 2px 12px #0003}}`;
+
+/** Prefix every selector in a plain stylesheet (no @-rules) with a scope; "body" becomes the scope itself. */
+export function scopeCss(css, scope) {
+  return css.replace(/(^|})\s*([^{}]+)\{/g, (m, a, sel) => `${a} ${sel.split(',').map(x => x.trim() === 'body' ? scope : `${scope} ${x.trim()}`).join(',')}{`);
+}
 
 export function printableDoc(title, bodyHtml, extraCss = '') {
   return `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${PRINT_CSS}${extraCss}</style></head><body>${bodyHtml}</body></html>`;

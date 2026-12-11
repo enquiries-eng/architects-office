@@ -144,6 +144,9 @@ input[type=checkbox]{width:auto;accent-color:var(--accent);transform:scale(1.15)
 .demo-note{margin-top:1.2em;background:var(--accent-soft);padding:.8em 1em;border-radius:9px;font-size:.85rem;line-height:1.7}
 .login .link{margin-top:1em;font-size:.85rem}
 
+/* email */
+.chips{display:flex;flex-wrap:wrap;gap:.35em;margin:-.3em 0 .8em} .chip{font-size:.78rem;padding:.25em .65em;border-radius:999px;background:#f2efe8;border-color:transparent}
+.chip:hover{border-color:var(--accent)} details.attach{margin:.6em 0;border:1px solid var(--line);border-radius:8px;padding:.5em .8em} details.attach summary{cursor:pointer;font-size:.88rem}
 /* forms and certificates */
 .tpl-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:.5em;margin-bottom:1em}
 .tpl{display:flex;gap:.6em;align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:.6em .7em;cursor:pointer}
