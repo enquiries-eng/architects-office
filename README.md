@@ -1,0 +1,113 @@
+# Architects Office
+
+Projects, client approvals, change logging, time recording, planning and regulation checkers, and Party Wall notices for a small architecture practice. It runs in the browser with nothing to install, and as an Android app.
+
+**Open the app in a browser:** https://enquiries-eng.github.io/architects-office/ (once GitHub Pages is switched on, see below)
+
+**Download the Android app:** https://github.com/enquiries-eng/architects-office/releases/latest/download/ArchitectsOffice.apk
+
+Until the shared database is connected, the app runs in **demo mode**. Data stays on the device, and these demo logins are available:
+
+| Login | Password | Role |
+|---|---|---|
+| `manager` | `manager` | Manager: sees everything |
+| `sam` | `worker` | Staff: on projects 001 and 003 |
+| `priya` | `worker` | Staff: on projects 002 and 003 |
+
+## What it does
+
+### Logins and permissions
+- Every user logs in with a username and password.
+- **Managers** see every project, every tab, the accounts folders, profitability reports, and the Users page.
+- **Staff** see only the projects they are on, and only the areas a manager has ticked for them. The ticks cover checklist, brief, research, concept, design, review, revisions, approvals, planning pack, submissions, correspondence, documents, checkers, party wall, time and creating new projects.
+- Accounts, fees, hourly cost rates and the accounts folders are hidden from staff. In shared mode the database enforces this, not just the screens.
+
+### Projects
+- The opening screen lists the projects you have access to: all of them for a manager, or the ones you are assigned to for staff.
+- **New project** allocates the next number (`YY-NNN`, for example `26-004`). Enter the client and their address, the project address, the council, the type and size, and a description.
+- From that it creates:
+  - **document folders**: Survey, Existing drawings, Research, Concept, Proposed drawings, Planning, Building regulations, Party wall, Correspondence, Photos, Reports and statements, Approvals and sign-offs. Managers also get Accounts, Fee proposals and invoices, Contracts and appointment, and Timesheets.
+  - **a checklist** for the stages: appointment, survey booked and complete, existing drawings, research, concept, scheme prepared, senior review, customer sign-off, planning prepared, validated and decided, party wall, building regs prepared, submitted and signed off, and delivery. Words in the description add items. For example, *listed*, *conservation*, *flats*, *loft*, *steel* and *basement* add the matching items, and major schemes add S106, BNG and SuDS.
+  - **a timeline** sized to the project, using the statutory 8- or 13-week planning period and the 5-week full plans period.
+
+### Shared work and change logging
+- Everyone on a project sees the same brief, research, concept and design work, reviews, drawings, approvals, submissions, correspondence and files.
+- Every change is recorded in the project's **Change log**, with who made it and when. The overview shows recent work by the team.
+- In shared mode, changes appear on other people's screens live.
+
+### Time recording and profitability
+- **Clock in** to a project and **clock out** when you move on. Clocking into another project closes the first one automatically, and logging out clocks you out. The running clock shows in the header.
+- Each clock-in records which stage you are working on, so you can see where the hours go.
+- Managers can add or remove time by hand.
+- **Reports** (managers only) show hours, staff cost (hours × each person's hourly cost), fee, invoiced amount, margin, and fee per hour worked for every project. They also show the **average hours per stage by project type**, to check whether pricing matches reality.
+- Each project's **Accounts** tab records the fee, invoices (with 14-day due dates) and expenses.
+
+### Design stages
+- **Brief**: the client's design brief, with every edit logged.
+- **Research**: planning history, constraints, existing drawings and discoveries on site.
+- **Concept** and **Design**: options and work items, each with a status and attached files.
+- **Review**: feedback from the client or a senior member of staff, with actions to tick off.
+- **Revisions**: a drawing register with P/T/C/A revision codes, who changed what and why, and a printable issue sheet. A new revision can raise a sign-off request automatically.
+- **Approvals**: client and senior sign-offs. Each records the decision, method, date, comments and an on-screen signature, and can be printed.
+- **Planning pack**: the council's validation requirements ticked off one by one before submission.
+- **Submissions**: planning, householder, listed building, prior approval, LDC, conditions, non-material amendment and Building Regs. Each logs the submitted, validated, decision-due and decision dates, plus every council reply, and flags overdue decisions.
+- **Correspondence**: every letter, email, call and meeting, with copies kept in the Correspondence folder.
+
+### Checkers
+- **NDSS**: checks each dwelling's gross internal area against its bedroom, bedspace and storey count, plus built-in storage, bedroom areas and widths (2.75 m for the main double), bedspace totals and ceiling height (2.3 m over 75% of the GIA). It takes any number of units and prints a schedule.
+- **Validation list**: the national list plus the local lists for **Sandwell** (codes M1 to M17, from the September 2023 checklist) and **Walsall** (codes LV8 to LV30, from the March 2024 guide). **Dudley**, **Birmingham** (which adds the NDSS Residential Standards Statement and CIL) and **Wolverhampton** use the shared Black Country triggers and link to each council's current list.
+- **Building Regulations**: tick the work involved to see which Approved Documents (A to T, and Regulation 7) are likely to apply, with the reasons. It also flags higher-risk buildings and competent person schemes.
+
+### Party wall notices
+- Record adjoining owners, then raise **section 1, 3 or 6** notices.
+- The app works out the service date (posted notices allow 2 working days, skipping bank holidays), the 14-day reply date, the earliest start (1 or 2 months), and the 12-month lapse date.
+- It flags deemed disputes, early start dates and the section 10(4) 10-day deadline.
+- **Print notice** produces the notice and an acknowledgement form for the adjoining owner. In the Android app it shares the notice as a file instead.
+
+## Limits
+
+- The validation lists for Dudley, Birmingham and Wolverhampton use shared triggers, not each council's own codes. Check the council's current list before submitting. Every council revises its list from time to time.
+- The NDSS check doesn't adjust for headroom under 1.5 m or wardrobe allowances. The Building Regs screening is a guide; Building Control has the final say.
+- Party wall timings assume first class post. Notice wording follows the Act's requirements, but have notices checked before serving them on a contentious job.
+- In demo mode, files are stored in the browser on that device only.
+- In shared mode, a manager can't reset another person's password from the app. Use the Supabase dashboard (Authentication → Users), or the person changes it under Settings.
+
+## Setting up the shared database (Supabase)
+
+1. Create a free account at https://supabase.com and make a **new project**. Choose the London region.
+2. Open **SQL Editor → New query**, paste the whole of [`supabase/schema.sql`](supabase/schema.sql), and press **Run**.
+3. Open **Authentication → Sign In / Providers → Email** and switch **Confirm email** off. Staff log in with usernames, not real inboxes.
+4. Open **Project settings → API** and copy the **Project URL** and the **anon public** key.
+5. Either:
+   - put them in [`src/config.js`](src/config.js) and push, so the website and the Android app both connect automatically; or
+   - on each device, open the login screen, tap **Connection settings** and paste them in.
+6. Create the first account, which becomes the **manager**. Easiest: in Supabase, open **Authentication → Users → Add user** and enter `yourname@architects-office.local` with a password. Then log in to the app as `yourname`.
+7. As manager, open **Users → Add user** for each member of staff, then add them to projects from each project's overview.
+
+The anon key is designed to be public. What each person can see is enforced by the row-level security rules in `schema.sql`.
+
+## Development
+
+```bash
+npm install
+npm test          # rules: dates, NDSS, party wall, Building Regs, validation, checklists
+npm run build     # builds dist/ (Android), docs/ (GitHub Pages) and single/ (one-file version)
+npx serve docs    # or any static server
+```
+
+Plain JavaScript modules bundled with esbuild, with no framework, laid out like SiteDraw:
+
+- `src/rules/`: the rules, with no browser code. Dates and bank holidays, NDSS, Party Wall Act timings and notice text, Building Regs screening, council validation lists, and checklist and timeline generation.
+- `src/data/`: the demo store (`local.js`) and the Supabase store (`supabase.js`) behind the same interface, plus permissions.
+- `src/ui/`: the project screens and checkers. `src/app.js` holds the shell, login, project list, users, reports and the clock.
+- `supabase/schema.sql`: tables, project numbering, row-level security, file storage and live updates.
+
+### Publishing
+
+Each push to `main` runs `.github/workflows/check-and-build.yml`. It:
+
+1. runs the tests,
+2. builds the web app and publishes `docs/` to the `gh-pages` branch,
+3. builds a debug Android APK and publishes it as `ArchitectsOffice.apk` on the **latest** release, so the download link above always gets the newest build.
+
+Switch on GitHub Pages once: **Settings → Pages → Deploy from a branch → `gh-pages` / root**.

@@ -1,0 +1,410 @@
+// Architects Office: app shell, login, projects, users, reports, settings and the clock.
+import { openStore, connectionSettings, saveConnectionSettings } from './data/store.js';
+import { can, MODULES, DEFAULT_WORKER_PERMS } from './data/permissions.js';
+import { PROJECT_TYPES, SIZES, STAGES, buildChecklist, buildTimeline, FOLDERS, MANAGER_FOLDERS } from './rules/checklist.js';
+import { COUNCILS } from './rules/validation.js';
+import { today } from './rules/dates.js';
+import { esc, $, $$, toast, modal, field, money, hours, day, confirmBox } from './ui/dom.js';
+import { renderProject, PROJECT_TABS } from './ui/project.js';
+import { ndssTool, validationTool, bregsTool } from './ui/tools.js';
+
+export const S = { store: null, me: null, users: [], openLog: null, route: [] };
+const main = () => $('#main');
+
+// ---------- helpers used across screens ----------
+export const userName = id => S.users.find(u => u.id === id)?.name || 'Someone';
+export async function log(projectId, action, detail = '') {
+  try { await S.store.put('activity', { projectId, action, detail }); } catch (e) { console.warn(e); }
+}
+export function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
+export const logHours = l => ((l.end ? Date.parse(l.end) : Date.now()) - Date.parse(l.start)) / 3600e3;
+
+// ---------- clock ----------
+async function findOpenLog() {
+  const logs = await S.store.list('timelogs');
+  S.openLog = logs.filter(l => l.userId === S.me.id && !l.end).sort((a, b) => b.start.localeCompare(a.start))[0] || null;
+  if (S.openLog) S.openLog.project = (await S.store.getProject(S.openLog.projectId)) || null;
+}
+
+export async function clockIn(project, stage) {
+  if (S.openLog?.projectId === project.id) return;
+  if (S.openLog) await clockOut(true);
+  const firstOpen = (project.checklist || []).find(c => !c.done);
+  const log1 = await S.store.put('timelogs', { projectId: project.id, userId: S.me.id, start: new Date().toISOString(), end: null, stage: stage || firstOpen?.stage || 'General' });
+  S.openLog = { ...log1, project };
+  await log(project.id, 'Clocked in', S.openLog.stage);
+  drawClock(); toast(`Clocked in to ${project.number}`);
+}
+
+export async function clockOut(quiet) {
+  if (!S.openLog) return;
+  const { project, ...rest } = S.openLog;
+  await S.store.put('timelogs', { ...rest, end: new Date().toISOString() });
+  await log(rest.projectId, 'Clocked out', hours(logHours({ ...rest, end: new Date().toISOString() })));
+  S.openLog = null;
+  drawClock();
+  if (!quiet) toast('Clocked out');
+}
+
+function drawClock() {
+  const el = $('#clock');
+  if (!el) return;
+  if (!S.openLog) { el.innerHTML = '<span class="muted">Not clocked in</span>'; return; }
+  const p = S.openLog.project;
+  const secs = Math.max(0, Math.floor((Date.now() - Date.parse(S.openLog.start)) / 1000));
+  const hh = String(Math.floor(secs / 3600)).padStart(2, '0'), mm = String(Math.floor(secs / 60) % 60).padStart(2, '0'), ss = String(secs % 60).padStart(2, '0');
+  el.innerHTML = `<a href="#/p/${esc(S.openLog.projectId)}" class="clock-on"><span class="dot"></span>${esc(p?.number || '')} · ${esc(S.openLog.stage || '')} <b>${hh}:${mm}:${ss}</b></a>
+    <button class="small" data-clockout>Clock out</button>`;
+}
+setInterval(drawClock, 1000);
+
+// ---------- shell ----------
+function shell() {
+  const navItems = [
+    ['#/projects', 'Projects', true],
+    ['#/tools', 'Checkers', can(S.me, 'checkers')],
+    ['#/reports', 'Reports', can(S.me, 'reports')],
+    ['#/users', 'Users', can(S.me, 'users')],
+    ['#/settings', 'Settings', true],
+  ];
+  document.body.innerHTML = `
+  <header class="top">
+    <a class="brand" href="#/projects"><span class="mark">AO</span><span><b>${esc(S.store.settings().practice || 'Architects Office')}</b>${(S.store.settings().practice || 'Architects Office') !== 'Architects Office' ? '<small>Architects Office</small>' : ''}</span></a>
+    <nav class="mainnav">${navItems.filter(n => n[2]).map(([h, l]) => `<a href="${h}" data-nav="${h}">${l}</a>`).join('')}</nav>
+    <div id="clock" class="clock"></div>
+    <div class="who"><span>${esc(S.me.name)}<small>${S.me.role === 'manager' ? 'Manager' : 'Staff'}${S.store.mode === 'local' ? ' · demo data' : ''}</small></span><button class="small ghost" data-logout>Log out</button></div>
+  </header>
+  <main id="main"></main>`;
+  drawClock();
+}
+
+document.addEventListener('click', async e => {
+  if (e.target.closest('[data-clockout]')) { e.preventDefault(); await clockOut(); if (S.route[0] === 'p') render(); }
+  if (e.target.closest('[data-logout]')) {
+    e.preventDefault();
+    await clockOut(true);
+    await S.store.logout();
+    S.me = null; location.hash = '#/login'; renderLogin();
+  }
+});
+
+// ---------- login ----------
+function renderLogin(msg = '') {
+  const demo = S.store.mode === 'local';
+  document.body.innerHTML = `
+  <div class="login">
+    <form class="login-card" id="login">
+      <div class="brand big"><span class="mark">AO</span><span><b>Architects Office</b><small>${esc(S.store.settings?.()?.practice && S.store.settings().practice !== 'Architects Office' ? S.store.settings().practice : 'Projects, approvals and time in one place')}</small></span></div>
+      ${field('Username', 'username', '', { required: true })}
+      ${field('Password', 'password', '', { type: 'password', required: true })}
+      <p class="error">${esc(msg)}</p>
+      <button class="primary wide" type="submit">Log in</button>
+      ${demo ? `<div class="demo-note"><b>Demo mode</b>: data stays on this device.<br>Manager: <code>manager</code> / <code>manager</code><br>Staff: <code>sam</code> / <code>worker</code> or <code>priya</code> / <code>worker</code></div>` : ''}
+      <button type="button" class="link" id="conn">Connection settings</button>
+    </form>
+  </div>`;
+  $('#login').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.target;
+    try {
+      S.me = await S.store.login(f.username.value, f.password.value);
+      await afterLogin();
+      go('#/projects');
+    } catch (err) { renderLogin(err.message); }
+  });
+  $('#conn').addEventListener('click', connectionDialog);
+}
+
+async function connectionDialog() {
+  const c = connectionSettings();
+  const r = await modal('Shared database connection', `
+    <p class="muted">Leave blank to use demo data on this device. To share projects across the office, enter your Supabase project's details (Supabase → Project settings → API).</p>
+    ${field('Project URL', 'url', c.url, { placeholder: 'https://xxxx.supabase.co', full: true })}
+    ${field('Anon public key', 'key', c.key, { full: true })}
+    ${field('Login domain', 'domain', c.domain, { hint: 'Usernames become username@this-domain behind the scenes.', full: true })}`);
+  if (!r) return;
+  saveConnectionSettings({ url: r.url.trim(), key: r.key.trim(), domain: r.domain.trim() });
+  location.reload();
+}
+
+async function afterLogin() {
+  S.users = await S.store.listUsers();
+  await findOpenLog();
+  shell();
+}
+
+// ---------- router ----------
+export async function render() {
+  if (!S.me) return renderLogin();
+  if (!$('#main')) shell();
+  S.route = location.hash.split('?')[0].replace(/^#\/?/, '').split('/').filter(Boolean);
+  const [page, a, b] = S.route;
+  $$('[data-nav]').forEach(n => n.classList.toggle('on', location.hash.startsWith(n.dataset.nav) || (page === 'p' && n.dataset.nav === '#/projects') || (page === 'new' && n.dataset.nav === '#/projects')));
+  try {
+    if (!page || page === 'projects' || page === 'login') return await renderProjects();
+    if (page === 'new') return await renderNewProject();
+    if (page === 'p') return await renderProject(main(), a, b || 'overview');
+    if (page === 'tools') return renderTools(a || 'ndss');
+    if (page === 'users' && can(S.me, 'users')) return await renderUsers();
+    if (page === 'reports' && can(S.me, 'reports')) return await renderReports();
+    if (page === 'settings') return renderSettings();
+    main().innerHTML = '<section class="page"><h1>Not available</h1><p>You do not have access to this page.</p></section>';
+  } catch (err) {
+    console.error(err);
+    main().innerHTML = `<section class="page"><h1>Something went wrong</h1><p class="error">${esc(err.message)}</p></section>`;
+  }
+}
+window.addEventListener('hashchange', render);
+
+// ---------- projects ----------
+const STATUS_ORDER = ['Appointment', 'Survey', 'Research', 'Concept', 'Scheme', 'Planning', 'Building regs', 'On site', 'Complete', 'On hold'];
+
+async function renderProjects() {
+  const list = await S.store.listProjects();
+  const q = sessionStorage.getItem('ao.q') || '';
+  const showDone = sessionStorage.getItem('ao.done') === '1';
+  const isMgr = S.me.role === 'manager';
+  const filtered = list
+    .filter(p => showDone || !['Complete'].includes(p.status))
+    .filter(p => !q || `${p.number} ${p.name} ${p.client?.name} ${p.siteAddress}`.toLowerCase().includes(q.toLowerCase()))
+    .sort((a, b) => b.number.localeCompare(a.number));
+  main().innerHTML = `
+  <section class="page">
+    <div class="page-head">
+      <div><h1>${isMgr ? 'All projects' : 'My projects'}</h1><p class="muted">${isMgr ? 'You can see every project as a manager.' : 'Projects you are assigned to.'}</p></div>
+      ${can(S.me, 'newproject') ? '<a class="button primary" href="#/new">+ New project</a>' : ''}
+    </div>
+    <div class="toolbar"><input type="search" id="q" placeholder="Search number, name, client or address" value="${esc(q)}">
+      <label class="check"><input type="checkbox" id="done"${showDone ? ' checked' : ''}> <span>Show completed</span></label></div>
+    <div class="cards">${filtered.map(projectCard).join('') || '<p class="empty">No projects yet.</p>'}</div>
+  </section>`;
+  $('#q').addEventListener('input', e => { sessionStorage.setItem('ao.q', e.target.value); renderProjects().then(() => { const i = $('#q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); });
+  $('#done').addEventListener('change', e => { sessionStorage.setItem('ao.done', e.target.checked ? '1' : '0'); renderProjects(); });
+}
+
+function projectCard(p) {
+  const items = (p.checklist || []).filter(c => !c.managerOnly || S.me.role === 'manager');
+  const done = items.filter(c => c.done).length;
+  const pct = items.length ? Math.round(done / items.length * 100) : 0;
+  const next = items.find(c => !c.done);
+  const clocked = S.openLog?.projectId === p.id;
+  return `<a class="card project" href="#/p/${esc(p.id)}">
+    <div class="card-top"><span class="num">${esc(p.number)}</span><span class="pill">${esc(p.status || 'Active')}</span>${clocked ? '<span class="pill live">Clocked in</span>' : ''}</div>
+    <h3>${esc(p.name)}</h3>
+    <p class="addr">${esc(p.siteAddress)}</p>
+    <p class="muted">${esc(p.client?.name || '')} · ${esc(PROJECT_TYPES[p.type] || '')}</p>
+    <div class="bar"><span style="width:${pct}%"></span></div>
+    <p class="small muted">${pct}% · Next: ${esc(next?.label || 'all done')}</p>
+    <div class="avatars">${(p.members || []).map(id => `<span title="${esc(userName(id))}">${esc(initials(userName(id)))}</span>`).join('')}</div>
+  </a>`;
+}
+export const initials = n => n.split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase();
+
+async function renderNewProject() {
+  if (!can(S.me, 'newproject')) { main().innerHTML = '<section class="page"><p>You do not have permission to create projects.</p></section>'; return; }
+  const number = await S.store.previewNumber();
+  const staff = S.users.filter(u => u.active !== false);
+  main().innerHTML = `
+  <section class="page narrow">
+    <a href="#/projects" class="back">← Projects</a>
+    <h1>New project <span class="num big">${esc(number)}</span></h1>
+    <p class="muted">The next project number is allocated when you save. A checklist, timeline and document folders are set up from what you enter.</p>
+    <form id="np" class="grid2">
+      <h3 class="full">Project</h3>
+      ${field('Project title', 'name', '', { required: true, full: true, placeholder: 'e.g. Rear extension and loft conversion' })}
+      ${field('Project address', 'siteAddress', '', { required: true, full: true })}
+      ${field('Type of project', 'type', 'householder', { type: 'select', options: PROJECT_TYPES })}
+      ${field('Size', 'size', 'small', { type: 'select', options: SIZES })}
+      ${field('Council', 'council', 'sandwell', { type: 'select', options: { ...Object.fromEntries(Object.entries(COUNCILS).map(([k, c]) => [k, c.name])), other: 'Other' } })}
+      ${field('Start date', 'startDate', today(), { type: 'date' })}
+      ${field('Describe the project', 'description', '', { type: 'textarea', full: true, rows: 4, hint: 'Words like extension, loft, basement, flats, listed or conservation add the right checklist items.' })}
+      ${field('Anything specific to this project', 'specifics', '', { type: 'textarea', full: true, rows: 3 })}
+      <h3 class="full">Client</h3>
+      ${field('Client name', 'clientName', '', { required: true })}
+      ${field('Phone', 'clientPhone')}
+      ${field('Email', 'clientEmail', '', { type: 'email' })}
+      ${field('Client address', 'clientAddress', '', { type: 'textarea', rows: 3 })}
+      ${S.me.role === 'manager' ? `<h3 class="full">Team</h3><div class="full checks">${staff.map(u => `<label class="check"><input type="checkbox" name="members" data-multi value="${esc(u.id)}"${u.id === S.me.id ? ' checked' : ''}> <span>${esc(u.name)}</span></label>`).join('')}</div>` : ''}
+      <div class="full actions"><a class="button ghost" href="#/projects">Cancel</a><button class="primary">Create project</button></div>
+    </form>
+  </section>`;
+  $('#np').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.target;
+    const bad = [...f.querySelectorAll('[required]')].find(x => !x.value.trim());
+    if (bad) { bad.focus(); bad.classList.add('invalid'); return; }
+    const v = Object.fromEntries(new FormData(f));
+    const members = [...f.querySelectorAll('[name=members]:checked')].map(x => x.value);
+    if (!members.includes(S.me.id)) members.push(S.me.id);
+    const base = { name: v.name, siteAddress: v.siteAddress, type: v.type, size: v.size, council: v.council, description: v.description, specifics: v.specifics, startDate: v.startDate || today() };
+    const doc = {
+      ...base, status: 'Appointment', members,
+      client: { name: v.clientName, address: v.clientAddress, phone: v.clientPhone, email: v.clientEmail },
+      checklist: buildChecklist(base), timeline: buildTimeline(base, base.startDate),
+      folders: FOLDERS, managerFolders: MANAGER_FOLDERS,
+      brief: {}, partyWall: { owners: [], notices: [] },
+    };
+    f.querySelector('button.primary').disabled = true;
+    const p = await S.store.createProject(doc);
+    await log(p.id, 'Created project', `${p.number} ${p.name}`);
+    toast(`Project ${p.number} created`);
+    go(`#/p/${p.id}`);
+  });
+}
+
+// ---------- checkers (stand-alone) ----------
+function renderTools(tab) {
+  const tabs = { ndss: 'Space standards (NDSS)', validation: 'Validation list', bregs: 'Building Regulations' };
+  main().innerHTML = `<section class="page">
+    <h1>Checkers</h1><p class="muted">Quick checks without a project. Inside a project, results are saved to it.</p>
+    <nav class="tabs">${Object.entries(tabs).map(([k, l]) => `<a href="#/tools/${k}" class="${k === tab ? 'on' : ''}">${l}</a>`).join('')}</nav>
+    <div id="tool"></div></section>`;
+  const el = $('#tool');
+  if (tab === 'validation') validationTool(el, {});
+  else if (tab === 'bregs') bregsTool(el, {});
+  else ndssTool(el, {});
+}
+
+// ---------- users ----------
+async function renderUsers() {
+  S.users = await S.store.listUsers();
+  const projects = await S.store.listProjects();
+  main().innerHTML = `<section class="page">
+    <div class="page-head"><div><h1>Users and permissions</h1><p class="muted">Managers see everything. Staff see only the projects they are on, and only the parts ticked for them.</p></div>
+    <button class="primary" id="add">+ Add user</button></div>
+    <table class="table"><thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Hourly cost</th><th>Projects</th><th>Can use</th><th></th></tr></thead><tbody>
+    ${S.users.map(u => `<tr class="${u.active === false ? 'off' : ''}"><td><b>${esc(u.name)}</b></td><td>${esc(u.username)}</td><td>${u.role === 'manager' ? 'Manager' : 'Staff'}</td><td>${money(u.rate)}</td>
+      <td>${u.role === 'manager' ? 'All' : projects.filter(p => (p.members || []).includes(u.id)).map(p => esc(p.number)).join(', ') || '—'}</td>
+      <td class="small">${u.role === 'manager' ? 'Everything' : MODULES.filter(m => (u.perms || []).includes(m.key)).length + ' of ' + MODULES.filter(m => !m.managerOnly).length + ' areas'}</td>
+      <td><button class="small" data-edit="${esc(u.id)}">Edit</button></td></tr>`).join('')}
+    </tbody></table>
+    <p class="muted small">Add people to projects from each project's overview page.</p></section>`;
+  $('#add').addEventListener('click', () => editUser({ role: 'worker', perms: DEFAULT_WORKER_PERMS, rate: 0 }));
+  $$('[data-edit]').forEach(b => b.addEventListener('click', () => editUser(S.users.find(u => u.id === b.dataset.edit))));
+}
+
+async function editUser(u) {
+  const isNew = !u.id;
+  const r = await modal(isNew ? 'Add user' : `Edit ${u.name}`, `<div class="grid2">
+    ${field('Full name', 'name', u.name || '', { required: true })}
+    ${field('Username', 'username', u.username || '', { required: true })}
+    ${field(isNew ? 'Password' : 'New password (leave blank to keep)', 'password', '', { type: 'password', required: isNew })}
+    ${field('Role', 'role', u.role, { type: 'select', options: { worker: 'Staff', manager: 'Manager' } })}
+    ${field('Hourly cost to the practice (£)', 'rate', u.rate || 0, { type: 'number', num: true, hint: 'Used for profitability. Only managers see this.' })}
+    ${field('Account active', 'active', u.active !== false, { type: 'checkbox' })}
+    <h3 class="full">Staff can use</h3>
+    <div class="full checks cols">${MODULES.filter(m => !m.managerOnly).map(m => `<label class="check"><input type="checkbox" name="perms" data-multi value="${m.key}"${(u.perms || []).includes(m.key) ? ' checked' : ''}> <span>${esc(m.label)}</span></label>`).join('')}</div>
+    <p class="full muted small">Accounts, reports and user management are for managers only.</p></div>`, { wide: true });
+  if (!r) return;
+  try {
+    await S.store.saveUser({ ...u, name: r.name, username: r.username.trim(), role: r.role, rate: r.rate, perms: r.perms, active: r.active }, r.password);
+    toast('Saved'); renderUsers();
+  } catch (err) { toast(err.message, 'bad'); }
+}
+
+// ---------- reports ----------
+export async function projectFinance(p, logs, accounts) {
+  const rate = id => S.users.find(u => u.id === id)?.rate || 0;
+  const mine = logs.filter(l => l.projectId === p.id);
+  const h = mine.reduce((s, l) => s + logHours(l), 0);
+  const cost = mine.reduce((s, l) => s + logHours(l) * rate(l.userId), 0);
+  const acc = accounts.find(a => a.projectId === p.id) || {};
+  const fee = Number(acc.feeAgreed) || 0;
+  const invoiced = (acc.invoices || []).reduce((s, i) => s + (Number(i.amount) || 0), 0);
+  const paid = (acc.invoices || []).filter(i => i.paid).reduce((s, i) => s + (Number(i.amount) || 0), 0);
+  const expenses = (acc.expenses || []).reduce((s, i) => s + (Number(i.amount) || 0), 0);
+  const byStage = {};
+  mine.forEach(l => { byStage[l.stage || 'General'] = (byStage[l.stage || 'General'] || 0) + logHours(l); });
+  const byUser = {};
+  mine.forEach(l => { byUser[l.userId] = (byUser[l.userId] || 0) + logHours(l); });
+  return { hours: h, cost, fee, invoiced, paid, expenses, margin: fee - cost - expenses, perHour: h ? (fee - expenses) / h : 0, byStage, byUser };
+}
+
+async function renderReports() {
+  S.users = await S.store.listUsers();
+  const projects = await S.store.listProjects();
+  const logs = await S.store.list('timelogs');
+  const accounts = (await S.store.list('entries')).filter(e => e.section === 'accounts');
+  const rows = [];
+  for (const p of projects) rows.push({ p, f: await projectFinance(p, logs, accounts) });
+  const tot = rows.reduce((a, { f }) => ({ hours: a.hours + f.hours, cost: a.cost + f.cost, fee: a.fee + f.fee, margin: a.margin + f.margin }), { hours: 0, cost: 0, fee: 0, margin: 0 });
+  // Average hours per stage by project type, for pricing.
+  const types = {};
+  rows.forEach(({ p, f }) => {
+    const t = (types[p.type] ||= { n: 0, stages: {} });
+    t.n++;
+    Object.entries(f.byStage).forEach(([s, h]) => { t.stages[s] = (t.stages[s] || 0) + h; });
+  });
+  const maxH = Math.max(1, ...rows.map(r => r.f.hours));
+  const seen = new Set(Object.values(types).flatMap(t => Object.keys(t.stages)));
+  const cols = [...STAGES.filter(s => seen.has(s)), ...[...seen].filter(s => !STAGES.includes(s))];
+  main().innerHTML = `<section class="page">
+    <h1>Profitability</h1>
+    <p class="muted">Time comes from staff clocking in and out of projects. Cost uses each person's hourly cost; fees and invoices come from each project's Accounts tab.</p>
+    <div class="stats">
+      <div><small>Hours logged</small><b>${hours(tot.hours)}</b></div>
+      <div><small>Staff cost</small><b>${money(tot.cost)}</b></div>
+      <div><small>Fees agreed</small><b>${money(tot.fee)}</b></div>
+      <div><small>Margin</small><b class="${tot.margin < 0 ? 'neg' : 'pos'}">${money(tot.margin)}</b></div>
+    </div>
+    <table class="table"><thead><tr><th>Project</th><th>Hours</th><th></th><th>Staff cost</th><th>Fee</th><th>Invoiced</th><th>Margin</th><th>Fee per hour</th></tr></thead><tbody>
+    ${rows.map(({ p, f }) => `<tr><td><a href="#/p/${esc(p.id)}/accounts"><b>${esc(p.number)}</b> ${esc(p.name)}</a><br><small class="muted">${esc(PROJECT_TYPES[p.type] || '')}</small></td>
+      <td>${hours(f.hours)}</td><td class="barcell"><div class="bar"><span style="width:${(f.hours / maxH * 100).toFixed(0)}%"></span></div></td>
+      <td>${money(f.cost)}</td><td>${money(f.fee)}</td><td>${money(f.invoiced)}</td>
+      <td class="${f.margin < 0 ? 'neg' : 'pos'}">${money(f.margin)}</td><td>${f.hours ? money(f.perHour) : '—'}</td></tr>`).join('')}
+    </tbody></table>
+    <h2>Average hours per stage, by project type</h2>
+    <p class="muted">Use this to check whether fees match the time each kind of job really takes.</p>
+    <div class="scrollx"><table class="table"><thead><tr><th>Type</th><th>Projects</th>${cols.map(s => `<th>${esc(s)}</th>`).join('')}</tr></thead><tbody>
+    ${Object.entries(types).map(([t, d]) => `<tr><td>${esc(PROJECT_TYPES[t] || t)}</td><td>${d.n}</td>${cols.map(s => `<td>${d.stages[s] ? (d.stages[s] / d.n).toFixed(1) + ' h' : '—'}</td>`).join('')}</tr>`).join('')}
+    </tbody></table></div></section>`;
+}
+
+// ---------- settings ----------
+function renderSettings() {
+  const s = S.store.settings();
+  main().innerHTML = `<section class="page narrow"><h1>Settings</h1>
+    ${S.me.role === 'manager' ? `<form id="set" class="grid2"><h3 class="full">Practice</h3>
+      ${field('Practice name (shown in the header and on notices)', 'practice', s.practice || '', { full: true })}
+      ${field('Practice address', 'address', s.address || '', { type: 'textarea', rows: 3, full: true })}
+      <div class="full actions"><button class="primary">Save</button></div></form>` : ''}
+    ${S.store.mode === 'supabase' ? `<form id="pw" class="grid2"><h3 class="full">Your password</h3>${field('New password', 'password', '', { type: 'password', required: true })}<div class="actions"><button class="primary">Change password</button></div></form>` : ''}
+    <h3>Connection</h3>
+    <p>${S.store.mode === 'local' ? 'Demo mode: data is kept on this device only.' : 'Connected to the shared office database.'}</p>
+    <button id="conn">Connection settings</button>
+    ${S.store.mode === 'local' ? '<button id="reset" class="ghost">Reset demo data</button>' : ''}
+  </section>`;
+  $('#set')?.addEventListener('submit', async e => { e.preventDefault(); await S.store.saveSettings({ practice: e.target.practice.value, address: e.target.address.value }); toast('Saved'); shell(); renderSettings(); });
+  $('#pw')?.addEventListener('submit', async e => { e.preventDefault(); try { await S.store.changeOwnPassword(e.target.password.value); toast('Password changed'); } catch (err) { toast(err.message, 'bad'); } });
+  $('#conn').addEventListener('click', connectionDialog);
+  $('#reset')?.addEventListener('click', async () => {
+    if (!await confirmBox('Delete all demo data on this device and start again?', 'Reset')) return;
+    try { localStorage.removeItem('ao.db.v1'); localStorage.removeItem('ao.session'); } catch { /* ignore */ }
+    location.hash = ''; location.reload();
+  });
+}
+
+// Live updates: when someone else changes something, refresh the screen unless you're typing.
+let pending = null;
+function onRemoteChange(what) {
+  if (!S.me) return;
+  clearTimeout(pending);
+  pending = setTimeout(() => {
+    const typing = document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
+    if (document.querySelector('.modal-wrap') || typing) { const b = $('#refresh-hint'); if (b) b.hidden = false; return; }
+    if (what?.remote) render();
+  }, 400);
+}
+
+// ---------- start ----------
+(async function start() {
+  S.store = await openStore();
+  S.store.onChange(onRemoteChange);
+  try { S.me = await S.store.init(); } catch { S.me = null; }
+  if (S.me) { await afterLogin(); render(); } else renderLogin();
+  if ('serviceWorker' in navigator && location.protocol === 'https:' && !globalThis.Capacitor && !location.hostname.endsWith('claude.ai') && !location.hostname.includes('claudeusercontent')) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+})();
+
+export { PROJECT_TABS, STATUS_ORDER };
