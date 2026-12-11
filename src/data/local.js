@@ -34,6 +34,11 @@ export function createLocalStore() {
       await seed(db, { hash, uid });
       save();
     }
+    // v2 added providers, utilities and forms: give existing staff those areas once.
+    if (!db.permsV2) {
+      db.users.forEach(u => { if (u.role !== 'manager') u.perms = [...new Set([...(u.perms || []), 'providers', 'utilities', 'forms'])]; });
+      db.permsV2 = true; save();
+    }
     const sessionId = safeGet('ao.session');
     me = db.users.find(u => u.id === sessionId && u.active !== false) || null;
   }

@@ -55,6 +55,12 @@ export async function seed(db, { hash, uid }) {
       feeAgreed: p.size === 'medium' ? 6800 : p.type === 'loft' ? 1450 : 1950, basis: 'Fixed fee', invoices: [], expenses: [] });
   }
   const first = db.projects[0];
+  const ent = (section, doc, days = -20) => db.entries.push({ id: uid(), projectId: first.id, section, userId: sam.id, createdAt: addDays(t, days) + 'T10:00:00Z', ...doc });
+  ent('provider', { type: 'Contractor', company: 'Example Builders Ltd', contact: 'Site manager', phone: '0121 000 1111', status: 'Quote received', quote: 48500, quoteDate: addDays(t, -10), scope: 'Main contractor for the extension works.', files: [] });
+  ent('provider', { type: 'Structural engineer', company: 'Example Structures', status: 'Appointed', quote: 650, quoteDate: addDays(t, -40), appointedDate: addDays(t, -35), scope: 'Beam and foundation calculations.', insurance: 'PI £1m', insuranceExpiry: addDays(t, 20), files: [] });
+  ent('provider', { type: 'Building control (local authority)', company: 'Sandwell Building Consultancy', status: 'Enquiry sent', scope: 'Full plans application.', files: [] });
+  ent('utility', { service: 'Build over / near a public sewer', provider: 'Severn Trent Water', kind: 'Agreement / licence', status: 'Enquiry sent', applied: addDays(t, -26), files: [] });
+  ent('utility', { service: 'Electricity', provider: 'National Grid Electricity Distribution', kind: 'Alteration / diversion', status: 'Quote received', applied: addDays(t, -40), quote: 1240, quoteExpiry: addDays(t, 50), files: [] });
   db.entries.push({ id: uid(), projectId: first.id, section: 'submissions', userId: mgr.id, createdAt: addDays(t, -20) + 'T10:00:00Z',
     kind: 'planning', authority: 'Sandwell', reference: `DC/${yr}/00000`, submittedDate: addDays(t, -20), validatedDate: addDays(t, -13), decision: '', replies: [{ date: addDays(t, -13), summary: 'Validated. Case officer allocated.' }] });
   db.entries.push({ id: uid(), projectId: first.id, section: 'correspondence', userId: sam.id, createdAt: addDays(t, -25) + 'T10:00:00Z',

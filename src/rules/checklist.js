@@ -155,5 +155,6 @@ export function nextProjectNumber(existingNumbers, year = new Date().getFullYear
 export const FOLDERS = [
   'Survey', 'Existing drawings', 'Research', 'Concept', 'Proposed drawings', 'Planning', 'Building regulations',
   'Party wall', 'Correspondence', 'Photos', 'Reports and statements', 'Approvals and sign-offs',
+  'Consultants and contractors', 'Utilities and statutory', 'Contracts and certificates',
 ];
 export const MANAGER_FOLDERS = ['Accounts', 'Fee proposals and invoices', 'Contracts and appointment', 'Timesheets'];

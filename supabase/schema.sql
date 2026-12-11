@@ -11,7 +11,7 @@ create table if not exists public.profiles (
   name text not null default '',
   role text not null default 'worker' check (role in ('manager', 'worker')),
   perms text[] not null default array['checklist','timeline','brief','research','concept','design','review','revisions',
-    'approvals','pack','submissions','correspondence','documents','checkers','partywall','time'],
+    'approvals','pack','submissions','correspondence','documents','checkers','partywall','providers','utilities','forms','time'],
   active boolean not null default true,
   created_at timestamptz not null default now()
 );

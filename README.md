@@ -53,6 +53,29 @@ Until the shared database is connected, the app runs in **demo mode**. Data stay
 - **Submissions**: planning, householder, listed building, prior approval, LDC, conditions, non-material amendment and Building Regs. Each logs the submitted, validated, decision-due and decision dates, plus every council reply, and flags overdue decisions.
 - **Correspondence**: every letter, email, call and meeting, with copies kept in the Correspondence folder.
 
+### Providers and subcontractors
+- Per project: contractors, subcontractors (by trade), structural engineers, building control, party wall surveyors, QS, principal designer, ecologists, SAP assessors and more.
+- Each provider records the scope of work, the quote, the date appointed, insurance and its expiry, and attached quotes and certificates. The app flags expired insurance.
+- **From another project** reuses a provider's details.
+
+### Utilities and statutory authorities
+- Applications for water supply, sewer connections (section 106), build-over agreements, electricity, gas, telecoms, highways, scaffold and skip licences, street naming and the Environment Agency.
+- Each application records the provider, reference, status, applied date, quote and its expiry, works date and completion. Common West Midlands providers are suggested.
+- The app flags expired quotes, and any enquiry with no response after 21 days.
+
+### Forms and certificates
+Templates fill in from the project and the practice details (Settings), then you complete them, save them, **mark them issued** and print them. Every change is logged.
+- **Appointment contract**: services (survey, planning, Building Regs, construction drawings, party wall, contract administration, PCC inspections) with a fee for each, extra-work rate, payment terms and pay-less wording, client duties under CDM and Building Regulations Part 2A, copyright licence, liability cap and PI insurance, termination, adjudication, and a 14-day cancellation right and form when the client is a consumer.
+- **Party wall**: section 1, 3 and 6 notices; acknowledgement and reply; letter of consent; section 4 counter notice; section 10(4) request to appoint a surveyor; appointment of a surveyor; section 8 notice of entry; and a schedule of condition.
+- **Contract administration**:
+  - **Interim certificates**, numbered automatically. Each works out the retention and deducts the earlier issued certificates. Retention defaults to 5%, and 2.5% after practical completion.
+  - **Practical completion**, which sets the end of the rectification period and adds a reminder to the overview.
+  - **Making good defects**.
+  - **Final certificate**, showing the balance due either way.
+- **Professional consultant's certificate**: stage inspection dates, consultant and PI details, and the 6-year liability date. Most lenders want the UK Finance form itself, so use this as the record and transfer the details to it.
+
+The wording is the practice's own plain English, not a copy of any published standard form (JCT, RIBA or UK Finance). Have it checked by a solicitor or your professional body before first use.
+
 ### Checkers
 - **NDSS**: checks each dwelling's gross internal area against its bedroom, bedspace and storey count, plus built-in storage, bedroom areas and widths (2.75 m for the main double), bedspace totals and ceiling height (2.3 m over 75% of the GIA). It takes any number of units and prints a schedule.
 - **Validation list**: the national list plus the local lists for **Sandwell** (codes M1 to M17, from the September 2023 checklist) and **Walsall** (codes LV8 to LV30, from the March 2024 guide). **Dudley**, **Birmingham** (which adds the NDSS Residential Standards Statement and CIL) and **Wolverhampton** use the shared Black Country triggers and link to each council's current list.

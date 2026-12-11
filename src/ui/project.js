@@ -7,6 +7,7 @@ import { today, addWeeks, addDays, daysBetween, parseDay } from '../rules/dates.
 import { esc, $, $$, toast, modal, field, money, hours, day, nl2br, confirmBox, saveFile, printOrSave, signaturePad } from './dom.js';
 import { sget, sset } from './dom.js';
 import { ndssTool, validationTool, bregsTool, partyWallTool } from './tools.js';
+import { providersTab, utilitiesTab, formsTab, pickTemplate, extraDates } from './extra.js';
 
 export const PROJECT_TABS = [
   ['overview', 'Overview', null],
@@ -23,8 +24,11 @@ export const PROJECT_TABS = [
   ['submissions', 'Submissions', 'submissions'],
   ['correspondence', 'Correspondence', 'correspondence'],
   ['documents', 'Documents', 'documents'],
+  ['providers', 'Providers', 'providers'],
+  ['utilities', 'Utilities', 'utilities'],
   ['checkers', 'Checkers', 'checkers'],
   ['partywall', 'Party wall', 'partywall'],
+  ['forms', 'Forms & certificates', 'forms'],
   ['time', 'Time', 'time'],
   ['accounts', 'Accounts', 'accounts'],
   ['activity', 'Change log', null],
@@ -76,6 +80,7 @@ export async function renderProject(main, id, tab) {
   await fn(el);
 }
 const rerender = () => go(location.hash);
+const api = () => ({ P, D, entries, putEntry, rerender, uploadFrom, filesLinks, bindFiles, stamp, patch });
 
 // ---------------- overview ----------------
 async function overview(el) {
@@ -123,6 +128,7 @@ function upcomingDates() {
     }
   });
   entries('approvals').filter(a => a.status === 'pending').forEach(a => out.push({ date: a.requestedAt || t, text: `Awaiting sign-off: ${a.item}`, late: daysBetween(a.requestedAt || t, t) > 14 }));
+  out.push(...extraDates(entries));
   return out.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 8);
 }
 
@@ -295,6 +301,7 @@ function sectionForm(cfg, v = {}) {
 async function uploadFrom(form, folder, restricted = false) {
   const input = form.querySelector('input[type=file]');
   const ids = [];
+  if (input?.files?.length && !(P.folders || []).includes(folder) && !(P.managerFolders || []).includes(folder)) await patch({ folders: [...(P.folders || []), folder] });
   for (const f of input?.files || []) {
     const doc = await S.store.uploadFile(P.id, folder, f, restricted);
     ids.push(doc.id);
@@ -592,10 +599,17 @@ async function checkers(el) {
 
 // ---------------- party wall ----------------
 async function partywall(el) {
+  const forms = document.createElement('div');
   partyWallTool(el, {
     project: P, practice: S.store.settings().practice,
     onSave: async (pw, action, detail) => { await patch({ partyWall: pw }, action, detail); rerender(); },
   });
+  if (can(S.me, 'forms')) {
+    forms.className = 'panel';
+    forms.innerHTML = '<div class="panel-head"><h2>Party wall forms</h2><button class="primary small" id="pwforms">+ New party wall form</button></div><p class="muted small">Notices (sections 1, 3 and 6), acknowledgement, consent, counter notice (s4), request to appoint a surveyor (s10(4)), appointment of surveyor, notice of entry (s8) and schedule of condition. Saved under Forms &amp; certificates.</p>';
+    el.appendChild(forms);
+    $('#pwforms').addEventListener('click', () => pickTemplate(api(), 'Party wall'));
+  }
 }
 
 // ---------------- time ----------------
@@ -677,4 +691,5 @@ async function activity(el) {
 const TABS = {
   overview, checklist, timeline, brief, research: genericSection('research'), concept: genericSection('concept'), design: genericSection('design'),
   review, revisions, approvals, pack, submissions, correspondence: genericSection('correspondence'), documents, checkers, partywall, time, accounts, activity,
+  providers: el => providersTab(el, api()), utilities: el => utilitiesTab(el, api()), forms: el => formsTab(el, api()),
 };

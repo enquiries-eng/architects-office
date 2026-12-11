@@ -4,7 +4,7 @@ import { can, MODULES, DEFAULT_WORKER_PERMS } from './data/permissions.js';
 import { PROJECT_TYPES, SIZES, STAGES, buildChecklist, buildTimeline, FOLDERS, MANAGER_FOLDERS } from './rules/checklist.js';
 import { COUNCILS } from './rules/validation.js';
 import { today } from './rules/dates.js';
-import { esc, $, $$, toast, modal, field, money, hours, day, confirmBox } from './ui/dom.js';
+import { esc, $, $$, toast, modal, field, money, hours, day, confirmBox, formData } from './ui/dom.js';
 import { sget, sset } from './ui/dom.js';
 import { renderProject, PROJECT_TABS } from './ui/project.js';
 import { ndssTool, validationTool, bregsTool } from './ui/tools.js';
@@ -366,8 +366,15 @@ function renderSettings() {
   const s = S.store.settings();
   main().innerHTML = `<section class="page narrow"><h1>Settings</h1>
     ${S.me.role === 'manager' ? `<form id="set" class="grid2"><h3 class="full">Practice</h3>
-      ${field('Practice name (shown in the header and on notices)', 'practice', s.practice || '', { full: true })}
+      ${field('Practice name (shown in the header and on documents)', 'practice', s.practice || '', { full: true })}
       ${field('Practice address', 'address', s.address || '', { type: 'textarea', rows: 3, full: true })}
+      ${field('Phone', 'phone', s.phone || '')}${field('Email', 'email', s.email || '')}
+      <h3 class="full">For contracts and certificates</h3>
+      ${field('Signatory name', 'signatory', s.signatory || '')}${field('Qualifications', 'qualifications', s.qualifications || '')}
+      ${field('Professional body and membership no.', 'body', s.body || '')}${field('Professional indemnity insurer', 'piInsurer', s.piInsurer || '')}
+      ${field('PI cover (£, each and every claim)', 'piCover', s.piCover || '', { type: 'number', num: true })}${field('Liability limit in appointments (£)', 'liabilityCap', s.liabilityCap || '', { type: 'number', num: true })}
+      ${field('Hourly rate for extra work (£)', 'hourlyRate', s.hourlyRate || '', { type: 'number', num: true })}${field('Days to pay invoices', 'payDays', s.payDays || 14, { type: 'number', num: true })}
+      ${field('Usual party wall surveyor', 'pwSurveyor', s.pwSurveyor || '')}${field('VAT registered', 'vatRegistered', s.vatRegistered, { type: 'checkbox' })}
       <div class="full actions"><button class="primary">Save</button></div></form>` : ''}
     ${S.store.mode === 'supabase' ? `<form id="pw" class="grid2"><h3 class="full">Your password</h3>${field('New password', 'password', '', { type: 'password', required: true })}<div class="actions"><button class="primary">Change password</button></div></form>` : ''}
     <h3>Connection</h3>
@@ -375,7 +382,7 @@ function renderSettings() {
     <button id="conn">Connection settings</button>
     ${S.store.mode === 'local' ? '<button id="reset" class="ghost">Reset demo data</button>' : ''}
   </section>`;
-  $('#set')?.addEventListener('submit', async e => { e.preventDefault(); await S.store.saveSettings({ practice: e.target.practice.value, address: e.target.address.value }); toast('Saved'); shell(); renderSettings(); });
+  $('#set')?.addEventListener('submit', async e => { e.preventDefault(); await S.store.saveSettings(formData(e.target)); toast('Saved'); shell(); renderSettings(); });
   $('#pw')?.addEventListener('submit', async e => { e.preventDefault(); try { await S.store.changeOwnPassword(e.target.password.value); toast('Password changed'); } catch (err) { toast(err.message, 'bad'); } });
   $('#conn').addEventListener('click', connectionDialog);
   $('#reset')?.addEventListener('click', async () => {

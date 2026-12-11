@@ -144,6 +144,17 @@ input[type=checkbox]{width:auto;accent-color:var(--accent);transform:scale(1.15)
 .demo-note{margin-top:1.2em;background:var(--accent-soft);padding:.8em 1em;border-radius:9px;font-size:.85rem;line-height:1.7}
 .login .link{margin-top:1em;font-size:.85rem}
 
+/* forms and certificates */
+.tpl-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:.5em;margin-bottom:1em}
+.tpl{display:flex;gap:.6em;align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:.6em .7em;cursor:pointer}
+.tpl:has(input:checked){border-color:var(--accent);background:var(--accent-soft)} .tpl small{display:block;color:var(--muted);font-size:.78rem;line-height:1.35;margin-top:.15em} .tpl input{margin-top:.3em}
+.form-edit{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:1em;align-items:start}
+.form-edit .grid2 h3{margin:.6em 0 .4em;padding-top:.6em;border-top:1px solid var(--line)} .form-edit .grid2 h3:first-child{border:0;padding:0;margin-top:0}
+.preview{position:sticky;top:76px;max-height:calc(100vh - 96px);overflow:auto;background:#e9e6df}
+.doc-preview{background:#fff;padding:28px 32px;font:13px/1.5 Georgia,serif;color:#111;box-shadow:0 2px 12px #0002;min-height:600px}
+.doc-preview h1{font-size:20px;margin:0 0 4px}.doc-preview h2{font-size:15px}.doc-preview .box{border:1px solid #444;padding:8px;margin:6px 0}
+.doc-preview table{font-size:12px}
+@media (max-width:860px){.form-edit{grid-template-columns:1fr}.preview{position:static;max-height:none}}
 @media (max-width:860px){
   .cols2,.grid2,.docs{grid-template-columns:1fr} .sticky{position:static}
   .top{padding:.5em .8em;gap:.6em} .mainnav{order:3;width:100%;overflow-x:auto} .clock{margin-left:auto}

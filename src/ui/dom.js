@@ -108,13 +108,13 @@ const PRINT_CSS = `body{font:11pt/1.5 Georgia,serif;margin:20mm;color:#111}h1{fo
 .box{border:1px solid #444;padding:8pt;min-height:40pt}.pagebreak{page-break-after:always;height:0}table{border-collapse:collapse;width:100%}
 td,th{border:1px solid #999;padding:4pt 6pt;text-align:left;font-size:10pt}.pass{color:#166534}.fail{color:#9f1239}`;
 
-export function printableDoc(title, bodyHtml) {
-  return `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${PRINT_CSS}</style></head><body>${bodyHtml}</body></html>`;
+export function printableDoc(title, bodyHtml, extraCss = '') {
+  return `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${PRINT_CSS}${extraCss}</style></head><body>${bodyHtml}</body></html>`;
 }
 
 /** Print in the browser; in the app, share the document as an HTML file instead. */
-export async function printOrSave(title, bodyHtml) {
-  const html = printableDoc(title, bodyHtml);
+export async function printOrSave(title, bodyHtml, extraCss = '') {
+  const html = printableDoc(title, bodyHtml, extraCss);
   if (globalThis.Capacitor?.isNativePlatform?.()) return saveFile(title.replace(/[^\w\- ]+/g, '') + '.html', new Blob([html], { type: 'text/html' }));
   const f = document.createElement('iframe');
   f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
