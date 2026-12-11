@@ -2,6 +2,9 @@
 import { niceDay } from '../rules/dates.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const memSS = {};
+export const sget = k => { try { return sessionStorage.getItem(k); } catch { return memSS[k] ?? null; } };
+export const sset = (k, v) => { try { sessionStorage.setItem(k, v); } catch { memSS[k] = String(v); } };
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 export const nl2br = s => esc(s).replace(/\n/g, '<br>');

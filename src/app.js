@@ -5,6 +5,7 @@ import { PROJECT_TYPES, SIZES, STAGES, buildChecklist, buildTimeline, FOLDERS, M
 import { COUNCILS } from './rules/validation.js';
 import { today } from './rules/dates.js';
 import { esc, $, $$, toast, modal, field, money, hours, day, confirmBox } from './ui/dom.js';
+import { sget, sset } from './ui/dom.js';
 import { renderProject, PROJECT_TABS } from './ui/project.js';
 import { ndssTool, validationTool, bregsTool } from './ui/tools.js';
 
@@ -161,8 +162,8 @@ const STATUS_ORDER = ['Appointment', 'Survey', 'Research', 'Concept', 'Scheme', 
 
 async function renderProjects() {
   const list = await S.store.listProjects();
-  const q = sessionStorage.getItem('ao.q') || '';
-  const showDone = sessionStorage.getItem('ao.done') === '1';
+  const q = sget('ao.q') || '';
+  const showDone = sget('ao.done') === '1';
   const isMgr = S.me.role === 'manager';
   const filtered = list
     .filter(p => showDone || !['Complete'].includes(p.status))
@@ -178,8 +179,8 @@ async function renderProjects() {
       <label class="check"><input type="checkbox" id="done"${showDone ? ' checked' : ''}> <span>Show completed</span></label></div>
     <div class="cards">${filtered.map(projectCard).join('') || '<p class="empty">No projects yet.</p>'}</div>
   </section>`;
-  $('#q').addEventListener('input', e => { sessionStorage.setItem('ao.q', e.target.value); renderProjects().then(() => { const i = $('#q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); });
-  $('#done').addEventListener('change', e => { sessionStorage.setItem('ao.done', e.target.checked ? '1' : '0'); renderProjects(); });
+  $('#q').addEventListener('input', e => { sset('ao.q', e.target.value); renderProjects().then(() => { const i = $('#q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); });
+  $('#done').addEventListener('change', e => { sset('ao.done', e.target.checked ? '1' : '0'); renderProjects(); });
 }
 
 function projectCard(p) {
@@ -403,7 +404,7 @@ function onRemoteChange(what) {
   try { S.me = await S.store.init(); } catch { S.me = null; }
   if (S.me) { await afterLogin(); render(); } else renderLogin();
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !globalThis.Capacitor && !location.hostname.endsWith('claude.ai') && !location.hostname.includes('claudeusercontent')) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    try { navigator.serviceWorker.register('./sw.js').catch(() => {}); } catch { /* not allowed here */ }
   }
 })();
 

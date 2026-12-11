@@ -5,6 +5,7 @@ import { PROJECT_TYPES, SIZES, STAGES, buildChecklist, buildTimeline } from '../
 import { COUNCILS } from '../rules/validation.js';
 import { today, addWeeks, addDays, daysBetween, parseDay } from '../rules/dates.js';
 import { esc, $, $$, toast, modal, field, money, hours, day, nl2br, confirmBox, saveFile, printOrSave, signaturePad } from './dom.js';
+import { sget, sset } from './dom.js';
 import { ndssTool, validationTool, bregsTool, partyWallTool } from './tools.js';
 
 export const PROJECT_TABS = [
@@ -543,7 +544,7 @@ async function submissions(el) {
 async function documents(el) {
   const mgr = S.me.role === 'manager';
   const folders = [...(P.folders || []), ...(mgr ? (P.managerFolders || []) : [])];
-  const active = sessionStorage.getItem('ao.folder.' + P.id) || folders[0];
+  const active = sget('ao.folder.' + P.id) || folders[0];
   const isRestricted = f => (P.managerFolders || []).includes(f);
   const files = (D.files || []).filter(f => f.folder === active);
   const count = f => (D.files || []).filter(x => x.folder === f).length;
@@ -554,7 +555,7 @@ async function documents(el) {
       <table class="table"><thead><tr><th>Name</th><th>Size</th><th>Added</th><th></th></tr></thead><tbody>
       ${files.map(f => `<tr><td><button class="link" data-file="${esc(f.id)}">${esc(f.name)}</button></td><td>${(f.size / 1024).toFixed(0)} KB</td><td class="small">${esc(userName(f.userId))}, ${day(f.createdAt)}</td>
         <td>${mgr || f.userId === S.me.id ? `<button class="small ghost" data-del="${esc(f.id)}">Delete</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">Empty folder</td></tr>'}</tbody></table></div></div>`;
-  $$('[data-folder]', el).forEach(b => b.addEventListener('click', () => { sessionStorage.setItem('ao.folder.' + P.id, b.dataset.folder); rerender(); }));
+  $$('[data-folder]', el).forEach(b => b.addEventListener('click', () => { sset('ao.folder.' + P.id, b.dataset.folder); rerender(); }));
   bindFiles(el);
   $('#up').addEventListener('change', async e => {
     for (const f of e.target.files) {
