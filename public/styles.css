@@ -151,7 +151,8 @@ input[type=checkbox]{width:auto;accent-color:var(--accent);transform:scale(1.15)
 .form-edit{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:1em;align-items:start}
 .form-edit .grid2 h3{margin:.6em 0 .4em;padding-top:.6em;border-top:1px solid var(--line)} .form-edit .grid2 h3:first-child{border:0;padding:0;margin-top:0}
 .preview{position:sticky;top:76px;max-height:calc(100vh - 96px);overflow:auto;background:#e9e6df}
-.doc-preview{background:#fff;padding:28px 32px;font:13px/1.5 Georgia,serif;color:#111;box-shadow:0 2px 12px #0002;min-height:600px}
+.doc-preview{background:#fff;padding:8.6% 8.6% 9.5%;font:13px/1.5 Georgia,serif;color:#111;box-shadow:0 2px 12px #0002;aspect-ratio:210/297;width:100%;max-width:794px;margin:0 auto}
+.doc-preview::after{content:'A4';display:block;text-align:right;font:10px var(--sans);color:#aaa;margin-top:1em}
 .doc-preview h1{font-size:20px;margin:0 0 4px}.doc-preview h2{font-size:15px}.doc-preview .box{border:1px solid #444;padding:8px;margin:6px 0}
 .doc-preview table{font-size:12px}
 @media (max-width:860px){.form-edit{grid-template-columns:1fr}.preview{position:static;max-height:none}}

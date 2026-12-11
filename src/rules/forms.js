@@ -450,7 +450,7 @@ ${signature('Architect / contract administrator', (ctx.settings || {}).signatory
       const stages = ['Foundations', 'Damp-proof course and oversite', 'Superstructure to wall plate', 'Roof structure and covering', 'Drainage', 'First fix / pre-plaster', 'Completion'];
       return `${letterhead(ctx)}<h1>Professional consultant's certificate</h1><p class="sub">Record of inspections and certificate details</p>
 ${kv([['Applicant(s)', v.applicant], ['Property', v.property], ['Builder / developer', v.developer], ['Return to', v.lender], ['Involvement', v.role]])}
-<h3>Stage inspections</h3><table class="grid"><tr><th>Stage</th><th>Inspected</th></tr>${stages.map((st, i) => `<tr><td>${esc(st)}</td><td>${d(v['insp' + i])}</td></tr>`).join('')}</table>
+<h3>Stage inspections</h3><table class="grid"><tr><th>Stage</th><th>Inspected</th><th>Stage</th><th>Inspected</th></tr>${[0, 2, 4, 6].map(i => `<tr><td>${esc(stages[i])}</td><td>${d(v['insp' + i])}</td><td>${esc(stages[i + 1] || '')}</td><td>${stages[i + 1] ? d(v['insp' + (i + 1)]) : ''}</td></tr>`).join('')}</table>
 <p>Building control completion certificate: ${blank(v.bcRef, 24)}</p>
 <h3>Statements</h3><ol>
 <li>I have visited the site at appropriate stages from the start of the work to check generally its progress and quality.</li>
@@ -459,7 +459,7 @@ ${kv([['Applicant(s)', v.applicant], ['Property', v.property], ['Builder / devel
 <li>I remain liable for six years from the date of this certificate (until ${d(v.date ? addMonths(v.date, 72) : '')}), to the first purchaser and their lender and, after each sale, to later purchasers and their lenders for the rest of that period.</li>
 <li>I have appropriate experience in the design and/or monitoring of the construction or conversion of residential buildings.</li>
 <li>I will keep professional indemnity insurance of at least ${v.piMin ? gbp(v.piMin) : '£__________'} for any one claim in force to cover my liability under this certificate.</li></ol>
-${kv([['Consultant', v.consultant], ['Qualifications', v.quals], ['Professional body / no.', v.body], ['PI insurer', v.piInsurer], ['Date of certificate', d(v.date)]])}
+<p>Consultant: <b>${blank(v.consultant)}</b> · Qualifications: ${blank(v.quals, 12)} · Professional body / no.: ${blank(v.body, 16)}<br>PI insurer: ${blank(v.piInsurer)} · Date of certificate: ${d(v.date)}</p>
 ${signature('Professional consultant', v.consultant)}
 <p class="small">Lenders generally require the certificate on the UK Finance form for England and Wales. Transfer these details to that form and keep this record on file.</p>`;
     },
@@ -476,7 +476,7 @@ export function defaults(t, ctx) {
 }
 
 export const FORM_CSS = `.lh{float:right;text-align:right;font-size:9.5pt;line-height:1.35;margin:0 0 10pt 20pt}.sub{color:#555;margin-top:-4pt}
-h3{font-size:11pt;margin:12pt 0 4pt}.kv{border-collapse:collapse;width:100%;margin:8pt 0}.kv th{width:32%;text-align:left;font-weight:normal;color:#555;border:0;border-bottom:1px solid #ddd;padding:3pt 6pt 3pt 0;vertical-align:top}
-.kv td{border:0;border-bottom:1px solid #ddd;padding:3pt 0}.fees{width:100%;border-collapse:collapse;margin:8pt 0}.fees td{border:0;border-bottom:1px solid #ddd;padding:4pt 0}.fees .r{text-align:right;white-space:nowrap}
+h3{font-size:11pt;margin:12pt 0 4pt}.kv{border-collapse:collapse;width:100%;margin:8pt 0}.kv th{width:32%;text-align:left;font-weight:normal;color:#555;border:0;border-bottom:1px solid #ddd;padding:2pt 6pt 2pt 0;vertical-align:top}
+.kv td{border:0;border-bottom:1px solid #ddd;padding:2pt 0}.fees{width:100%;border-collapse:collapse;margin:8pt 0}.fees td{border:0;border-bottom:1px solid #ddd;padding:4pt 0}.fees .r{text-align:right;white-space:nowrap}
 .fees .tot td{font-weight:bold;border-top:2px solid #111;border-bottom:0}.grid{width:100%;border-collapse:collapse}.grid td,.grid th{border:1px solid #999;padding:3pt 5pt;font-size:10pt;text-align:left}
-.sign{margin-top:18pt}.two{display:flex;gap:24pt}.two>*{flex:1}.small{font-size:9pt;color:#555}.svc li{margin:3pt 0}`;
+.sign{margin-top:14pt}.two{display:flex;gap:24pt}.two>*{flex:1}.small{font-size:9pt;color:#555}.svc li{margin:3pt 0}`;
