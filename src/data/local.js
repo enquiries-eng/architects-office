@@ -88,7 +88,8 @@ export function createLocalStore() {
 
     async login(username, password) {
       const u = db.users.find(x => x.username.toLowerCase() === String(username).trim().toLowerCase() && x.active !== false);
-      if (!u || u.pass !== await hash(password, u.salt)) throw new Error('Username or password not recognised.');
+      if (!u) throw new Error('No user with that name on this device. In demo mode, users only exist in the browser they were added in. To log in anywhere, connect the shared database (Connection settings below).');
+      if (u.pass !== await hash(password, u.salt)) throw new Error('Password not recognised.');
       me = u; safeSet('ao.session', u.id);
       return stripUser(u);
     },

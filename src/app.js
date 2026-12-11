@@ -395,7 +395,8 @@ async function editUser(u) {
     ${field('Account active', 'active', u.active !== false, { type: 'checkbox' })}
     <h3 class="full">Staff can use</h3>
     <div class="full checks cols">${MODULES.filter(m => !m.managerOnly).map(m => `<label class="check"><input type="checkbox" name="perms" data-multi value="${m.key}"${(u.perms || []).includes(m.key) ? ' checked' : ''}> <span>${esc(m.label)}</span></label>`).join('')}</div>
-    <p class="full muted small">Accounts, reports and user management are for managers only.</p></div>`, { wide: true });
+    <p class="full muted small">Accounts, reports and user management are for managers only.</p>
+    ${isNew && S.store.mode === 'local' ? '<p class="full flag warn">Demo mode: this login will only work in this browser on this device. Connect the shared database in Settings so staff can log in from their own devices.</p>' : ''}</div>`, { wide: true });
   if (!r) return;
   try {
     await S.store.saveUser({ ...u, name: r.name, username: r.username.trim(), role: r.role, rate: r.rate, perms: r.perms, active: r.active }, r.password);
