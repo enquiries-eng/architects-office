@@ -186,7 +186,7 @@ export function bindInbox(refresh) {
   }));
 }
 
-async function compose({ to = '', projectId = '' }, refresh) {
+export async function compose({ to = '', projectId = '' }, refresh) {
   const projects = await S.store.listProjects();
   const people = S.users.filter(u => u.id !== S.me.id && u.active !== false);
   if (!people.length) { toast('There is no one else on the team yet. Add people under Users.'); return; }

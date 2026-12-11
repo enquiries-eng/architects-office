@@ -13,6 +13,7 @@ import { invoicesTab, proposalsTab, feeBar } from './money.js';
 import { visitsTab } from './visits.js';
 import { portalPanel, bindPortalPanel } from './portal.js';
 import { requestsTab, approvedVariations } from './requests.js';
+import { historyTab } from './history.js';
 
 export const PROJECT_TABS = [
   ['overview', 'Overview', null],
@@ -25,6 +26,7 @@ export const PROJECT_TABS = [
   ['review', 'Review', 'review'],
   ['revisions', 'Revisions', 'revisions'],
   ['visits', 'Site visits', 'visits'],
+  ['messages', 'Messages', null],
   ['requests', 'Client requests', 'requests'],
   ['approvals', 'Approvals', 'approvals'],
   ['pack', 'Planning pack', 'pack'],
@@ -751,4 +753,5 @@ const TABS = {
   proposals: el => (S.me.role === 'manager' ? proposalsTab(el, api()) : (el.innerHTML = '<p>Managers only.</p>')),
   visits: el => visitsTab(el, api()),
   requests: el => requestsTab(el, api()),
+  messages: el => historyTab(el, api()),
 };

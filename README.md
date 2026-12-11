@@ -88,6 +88,7 @@ The wording is the practice's own plain English, not a copy of any published sta
   3. The client sees the fee in the portal and **approves it with a signature**, or declines or asks a question.
   4. The manager **instructs the team to proceed**, choosing who does the work. The instruction arrives as a message on their opening screen, and the client is told the work is going ahead.
   5. The person doing the work marks it **done**. The manager is told, and the client sees "Completed".
+- Each project's **Messages** tab shows everything said on the project, newest first: team messages you sent or received about it (with whether they've been read), client portal conversations and fee approvals, and emails, letters, calls and meetings from Correspondence. Filter by type, search, or print / save it as a PDF record.
 - Approved additional fees are added to the fee agreed and appear as a stage on the **Invoices** tab, ready to invoice.
 
 ### Fee proposals and invoices (managers only)

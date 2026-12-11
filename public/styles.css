@@ -185,6 +185,10 @@ input[type=checkbox]{width:auto;accent-color:var(--accent);transform:scale(1.15)
 details.notes{margin:.5em 0;font-size:.88rem} details.notes summary{cursor:pointer;color:var(--muted)}
 .reqlist{margin-top:1em} .req-c{border-top:1px solid var(--line);padding:.8em 0}
 @media (max-width:860px){.inbox{grid-template-columns:1fr}}
+/* message history */
+.hist{list-style:none;margin:0;padding:0} .hist li{background:#fff;border:1px solid var(--line);border-radius:10px;padding:.7em 1em;margin-bottom:.6em;max-width:88%}
+.hist li.out{margin-left:auto;background:#fffaf6;border-color:#efd9cb} .hist p{margin:.35em 0} .hmeta{font-size:.88rem} .hlabel{font-weight:600;font-size:.9rem;margin-top:.2em}
+#h-kinds{margin:0;flex-wrap:wrap} .toolbar:has(#h-kinds){flex-wrap:wrap}
 /* email */
 .chips{display:flex;flex-wrap:wrap;gap:.35em;margin:-.3em 0 .8em} .chip{font-size:.78rem;padding:.25em .65em;border-radius:999px;background:#f2efe8;border-color:transparent}
 .chip:hover{border-color:var(--accent)} details.attach{margin:.6em 0;border:1px solid var(--line);border-radius:8px;padding:.5em .8em} details.attach summary{cursor:pointer;font-size:.88rem}
