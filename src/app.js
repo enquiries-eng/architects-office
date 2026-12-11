@@ -8,6 +8,12 @@ import { esc, $, $$, toast, modal, field, money, hours, day, confirmBox, formDat
 import { sget, sset } from './ui/dom.js';
 import { renderProject, PROJECT_TABS } from './ui/project.js';
 import { ndssTool, validationTool, bregsTool } from './ui/tools.js';
+import { renderPortal } from './ui/portal.js';
+import { todayPanel } from './ui/today.js';
+import { runAutoReminders } from './ui/money.js';
+import { invoiceTotals } from './rules/money.js';
+import { makeBackup, restoreBackup, lastBackup, setLastBackup } from './data/backup.js';
+import { saveFile } from './ui/dom.js';
 
 export const S = { store: null, me: null, users: [], openLog: null, route: [] };
 const main = () => $('#main');
@@ -65,7 +71,7 @@ function shell() {
     ['#/projects', 'Projects', true],
     ['#/tools', 'Checkers', can(S.me, 'checkers')],
     ['#/reports', 'Reports', can(S.me, 'reports')],
-    ['#/users', 'Users', can(S.me, 'users')],
+    ['#/users', 'Users', can(S.me, 'users') && !S.store.settings().singleUser],
     ['#/settings', 'Settings', true],
   ];
   document.body.innerHTML = `
@@ -132,11 +138,15 @@ async function afterLogin() {
   S.users = await S.store.listUsers();
   await findOpenLog();
   shell();
+  runAutoReminders().then(n => { if (n) toast(`${n} payment reminder${n > 1 ? 's' : ''} sent automatically`); }).catch(() => {});
 }
 
 // ---------- router ----------
 export async function render() {
+  const portal = location.hash.match(/^#\/portal\/([0-9a-f]+)/i);
+  if (portal) return renderPortal(portal[1]);
   if (!S.me) return renderLogin();
+  if (!$('.top')) shell();
   if (!$('#main')) shell();
   S.route = location.hash.split('?')[0].replace(/^#\/?/, '').split('/').filter(Boolean);
   const [page, a, b] = S.route;
@@ -172,9 +182,10 @@ async function renderProjects() {
   main().innerHTML = `
   <section class="page">
     <div class="page-head">
-      <div><h1>${isMgr ? 'All projects' : 'My projects'}</h1><p class="muted">${isMgr ? 'You can see every project as a manager.' : 'Projects you are assigned to.'}</p></div>
+      <div><h1>${S.store.settings().singleUser ? 'Projects' : isMgr ? 'All projects' : 'My projects'}</h1><p class="muted">${S.store.settings().singleUser ? '' : isMgr ? 'You can see every project as a manager.' : 'Projects you are assigned to.'}</p></div>
       ${can(S.me, 'newproject') ? '<a class="button primary" href="#/new">+ New project</a>' : ''}
     </div>
+    ${await todayPanel()}
     <div class="toolbar"><input type="search" id="q" placeholder="Search number, name, client or address" value="${esc(q)}">
       <label class="check"><input type="checkbox" id="done"${showDone ? ' checked' : ''}> <span>Show completed</span></label></div>
     <div class="cards">${filtered.map(projectCard).join('') || '<p class="empty">No projects yet.</p>'}</div>
@@ -196,7 +207,7 @@ function projectCard(p) {
     <p class="muted">${esc(p.client?.name || '')} · ${esc(PROJECT_TYPES[p.type] || '')}</p>
     <div class="bar"><span style="width:${pct}%"></span></div>
     <p class="small muted">${pct}% · Next: ${esc(next?.label || 'all done')}</p>
-    <div class="avatars">${(p.members || []).map(id => `<span title="${esc(userName(id))}">${esc(initials(userName(id)))}</span>`).join('')}</div>
+    ${S.store.settings().singleUser ? '' : `<div class="avatars">${(p.members || []).map(id => `<span title="${esc(userName(id))}">${esc(initials(userName(id)))}</span>`).join('')}</div>`}
   </a>`;
 }
 export const initials = n => n.split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase();
@@ -304,15 +315,16 @@ async function editUser(u) {
 }
 
 // ---------- reports ----------
-export async function projectFinance(p, logs, accounts) {
+export async function projectFinance(p, logs, accounts, invoiceEntries = []) {
   const rate = id => S.users.find(u => u.id === id)?.rate || 0;
   const mine = logs.filter(l => l.projectId === p.id);
   const h = mine.reduce((s, l) => s + logHours(l), 0);
   const cost = mine.reduce((s, l) => s + logHours(l) * rate(l.userId), 0);
   const acc = accounts.find(a => a.projectId === p.id) || {};
   const fee = Number(acc.feeAgreed) || 0;
-  const invoiced = (acc.invoices || []).reduce((s, i) => s + (Number(i.amount) || 0), 0);
-  const paid = (acc.invoices || []).filter(i => i.paid).reduce((s, i) => s + (Number(i.amount) || 0), 0);
+  const live = invoiceEntries.filter(i => i.projectId === p.id && ['issued', 'paid'].includes(i.status));
+  const invoiced = (acc.invoices || []).reduce((s, i) => s + (Number(i.amount) || 0), 0) + live.reduce((s, i) => s + invoiceTotals(i).net, 0);
+  const paid = (acc.invoices || []).filter(i => i.paid).reduce((s, i) => s + (Number(i.amount) || 0), 0) + live.filter(i => i.status === 'paid').reduce((s, i) => s + invoiceTotals(i).net, 0);
   const expenses = (acc.expenses || []).reduce((s, i) => s + (Number(i.amount) || 0), 0);
   const byStage = {};
   mine.forEach(l => { byStage[l.stage || 'General'] = (byStage[l.stage || 'General'] || 0) + logHours(l); });
@@ -325,9 +337,11 @@ async function renderReports() {
   S.users = await S.store.listUsers();
   const projects = await S.store.listProjects();
   const logs = await S.store.list('timelogs');
-  const accounts = (await S.store.list('entries')).filter(e => e.section === 'accounts');
+  const allEntries = await S.store.list('entries');
+  const accounts = allEntries.filter(e => e.section === 'accounts');
+  const invoiceEntries = allEntries.filter(e => e.section === 'invoice');
   const rows = [];
-  for (const p of projects) rows.push({ p, f: await projectFinance(p, logs, accounts) });
+  for (const p of projects) rows.push({ p, f: await projectFinance(p, logs, accounts, invoiceEntries) });
   const tot = rows.reduce((a, { f }) => ({ hours: a.hours + f.hours, cost: a.cost + f.cost, fee: a.fee + f.fee, margin: a.margin + f.margin }), { hours: 0, cost: 0, fee: 0, margin: 0 });
   // Average hours per stage by project type, for pricing.
   const types = {};
@@ -375,6 +389,12 @@ function renderSettings() {
       ${field('PI cover (£, each and every claim)', 'piCover', s.piCover || '', { type: 'number', num: true })}${field('Liability limit in appointments (£)', 'liabilityCap', s.liabilityCap || '', { type: 'number', num: true })}
       ${field('Hourly rate for extra work (£)', 'hourlyRate', s.hourlyRate || '', { type: 'number', num: true })}${field('Days to pay invoices', 'payDays', s.payDays || 14, { type: 'number', num: true })}
       ${field('Usual party wall surveyor', 'pwSurveyor', s.pwSurveyor || '')}${field('VAT registered', 'vatRegistered', s.vatRegistered, { type: 'checkbox' })}
+      <h3 class="full">Invoices</h3>
+      ${field('Invoice number prefix', 'invoicePrefix', s.invoicePrefix || 'INV-')}${field('VAT registration number', 'vatNumber', s.vatNumber || '')}
+      ${field('Payment details printed on invoices (bank, sort code, account)', 'paymentDetails', s.paymentDetails || '', { type: 'textarea', rows: 3, full: true })}
+      ${field('Send payment reminders automatically (1, 7 and 14 days overdue; needs direct email sending)', 'autoReminders', s.autoReminders, { type: 'checkbox', full: true })}
+      <h3 class="full">Working alone</h3>
+      ${field('Single-user mode: hide team features (Users page, team panels, avatars)', 'singleUser', s.singleUser, { type: 'checkbox', full: true })}
       <h3 class="full">Email</h3>
       ${field('Email signature', 'emailSignature', s.emailSignature || '', { type: 'textarea', rows: 4, full: true, hint: 'Leave blank to use your name, the practice name, phone and email.' })}
       ${field('Send a copy of every email to the practice email', 'emailCopy', s.emailCopy, { type: 'checkbox', full: true })}
@@ -382,6 +402,10 @@ function renderSettings() {
         : '<p class="full muted small">In demo mode, emails open in your own email app. Sending straight from the app needs the shared database and email sending set up (see README).</p>'}
       <div class="full actions"><button class="primary">Save</button></div></form>` : ''}
     ${S.store.mode === 'supabase' ? `<form id="pw" class="grid2"><h3 class="full">Your password</h3>${field('New password', 'password', '', { type: 'password', required: true })}<div class="actions"><button class="primary">Change password</button></div></form>` : ''}
+    ${S.me.role === 'manager' ? `<h3>Backup</h3>
+    <p>Download everything (projects, records, users, settings and every file) as one zip. Keep it somewhere safe, such as an external drive or cloud storage. ${lastBackup() ? `Last downloaded on this device: <b>${day(lastBackup())}</b>.` : '<b>No backup downloaded on this device yet.</b>'}</p>
+    <div class="actions"><button class="primary" id="backup">Download backup</button>${S.store.mode === 'local' ? '<label class="button ghost">Restore from backup<input type="file" id="restore" accept=".zip" hidden></label>' : ''}</div>
+    ${S.store.mode === 'supabase' ? '<p class="small muted">With the shared database, also turn on Supabase\'s own daily backups (paid plans), or keep downloading this zip weekly.</p>' : ''}` : ''}
     <h3>Connection</h3>
     <p>${S.store.mode === 'local' ? 'Demo mode: data is kept on this device only.' : 'Connected to the shared office database.'}</p>
     <button id="conn">Connection settings</button>
@@ -389,6 +413,21 @@ function renderSettings() {
   </section>`;
   $('#set')?.addEventListener('submit', async e => { e.preventDefault(); await S.store.saveSettings(formData(e.target)); toast('Saved'); shell(); renderSettings(); });
   $('#pw')?.addEventListener('submit', async e => { e.preventDefault(); try { await S.store.changeOwnPassword(e.target.password.value); toast('Password changed'); } catch (err) { toast(err.message, 'bad'); } });
+  $('#backup')?.addEventListener('click', async e => {
+    const b = e.target; b.disabled = true; b.textContent = 'Preparing…';
+    try {
+      const r = await makeBackup(S.store, (i, n) => { b.textContent = `Adding files ${i}/${n}…`; });
+      await saveFile(`architects-office-backup-${today()}.zip`, r.blob);
+      setLastBackup(today());
+      toast(`Backup saved: ${r.counts.projects} projects, ${r.counts.files} files${r.missing.length ? `, ${r.missing.length} file(s) missing` : ''}`);
+      renderSettings();
+    } catch (err) { toast(err.message, 'bad'); b.disabled = false; b.textContent = 'Download backup'; }
+  });
+  $('#restore')?.addEventListener('change', async e => {
+    const f = e.target.files[0];
+    if (!f || !await confirmBox('Replace ALL data on this device with this backup? You will need to log in again.', 'Restore')) return;
+    try { const r = await restoreBackup(S.store, f); toast(`Restored ${r.projects} projects`); setTimeout(() => location.reload(), 800); } catch (err) { toast(err.message, 'bad'); }
+  });
   $('#conn').addEventListener('click', connectionDialog);
   $('#reset')?.addEventListener('click', async () => {
     if (!await confirmBox('Delete all demo data on this device and start again?', 'Reset')) return;
@@ -413,6 +452,7 @@ function onRemoteChange(what) {
 (async function start() {
   S.store = await openStore();
   S.store.onChange(onRemoteChange);
+  if (/^#\/portal\//.test(location.hash)) { render(); return; }
   try { S.me = await S.store.init(); } catch { S.me = null; }
   if (S.me) { await afterLogin(); render(); } else renderLogin();
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !globalThis.Capacitor && !location.hostname.endsWith('claude.ai') && !location.hostname.includes('claudeusercontent')) {

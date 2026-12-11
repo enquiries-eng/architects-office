@@ -58,6 +58,8 @@ export function previousCertified(ctx, upToNumber) {
     .reduce((s, x) => s + num(x.values?.amountCertified), 0);
 }
 
+export const PCC_STAGES = ['Foundations', 'Damp-proof course and oversite', 'Superstructure to wall plate', 'Roof structure and covering', 'Drainage', 'First fix / pre-plaster', 'Completion'];
+
 // ---------- templates ----------
 export const GROUPS = ['Appointment', 'Party wall', 'Contract administration', 'Professional consultant'];
 
@@ -322,6 +324,70 @@ ${kv([['Adjoining property', o.property || o.address || ''], ['Owner', o.name ||
     },
   },
 
+  ...['agreed', 'two'].map(kind => ({
+    id: 'pw_award_' + kind, group: 'Party wall',
+    title: kind === 'agreed' ? 'Party wall award (agreed surveyor)' : 'Party wall award (two surveyors)',
+    blurb: kind === 'agreed' ? 'Award made by a single agreed surveyor under section 10.' : "Award made by the building owner's and adjoining owner's surveyors, with a third surveyor selected.",
+    fields: [
+      { section: 'Owners and notices' },
+      { k: 'owner', label: 'Adjoining owner', type: 'owner' }, { k: 'ownerName', label: 'or adjoining owner name typed in', def: () => '' },
+      { k: 'aoProperty', label: 'Adjoining owner\'s property', def: ctx => (ctx.owners || [])[0]?.property || '' },
+      { k: 'buildingOwner', label: 'Building owner', def: ctx => ctx.project.client?.name || '' },
+      { k: 'notices', label: 'Notices served (type and date)', def: ctx => (ctx.notices || []).map(n => `section ${n.type.slice(1)} notice dated ${n.sentDate ? niceDay(n.sentDate) : ''}`).join('; ') },
+      { k: 'disputeBasis', label: 'Dispute arose because the adjoining owner', type: 'select', options: ['dissented from the notice', 'did not consent within 14 days, so a dispute is deemed to have arisen'], def: () => 'dissented from the notice' },
+      { section: kind === 'agreed' ? 'Agreed surveyor' : 'Surveyors' },
+      { k: 'surveyor1', label: kind === 'agreed' ? 'Agreed surveyor (name, qualifications, address)' : "Building owner's surveyor (name, qualifications, address)", type: 'textarea', def: ctx => ctx.settings?.pwSurveyor || '' },
+      kind === 'two' ? { k: 'surveyor2', label: "Adjoining owner's surveyor (name, qualifications, address)", type: 'textarea', def: () => '' } : null,
+      kind === 'two' ? { k: 'third', label: 'Third surveyor selected', def: () => '' } : null,
+      { k: 'appointed', label: 'Dates of appointment', def: () => '' },
+      { section: 'The works' },
+      { k: 'works', label: 'Schedule 1: description of the works', type: 'textarea', def: ctx => ctx.project.description || '' },
+      { k: 'drawings', label: 'Schedule 2: drawings annexed', type: 'textarea', def: ctx => (ctx.drawings || []).map(dw => `${dw.number} ${dw.title} rev ${dw.revs?.at(-1)?.rev || ''}`).join('\n') },
+      { k: 'scheduleDate', label: 'Schedule 3: schedule of condition dated', type: 'date', def: ctx => ctx.lastSchedule || '' },
+      { k: 'hours', label: 'Working hours for noisy work', def: () => '8am to 6pm Monday to Friday and 8am to 1pm on Saturdays; no noisy work on Sundays or bank holidays' },
+      { k: 'special', label: 'Special conditions (one per line)', type: 'textarea', def: () => '' },
+      { section: 'Fees and date' },
+      { k: 'fee1', label: kind === 'agreed' ? "Agreed surveyor's fee for this award (£)" : "Building owner's surveyor's fee (£)", type: 'number', def: () => '' },
+      kind === 'two' ? { k: 'fee2', label: "Adjoining owner's surveyor's fee (£)", type: 'number', def: () => '' } : null,
+      { k: 'date', label: 'Date of award', type: 'date', def: () => today() },
+    ].filter(Boolean),
+    summary: (v, ctx) => owner(ctx, v.owner).name || v.ownerName,
+    render(v, ctx) {
+      const o = owner(ctx, v.owner);
+      const ao = o.name || v.ownerName, aoProp = o.property || v.aoProperty;
+      const two = kind === 'two';
+      const sv = two ? 'the surveyors' : 'the agreed surveyor';
+      const sp = String(v.special || '').split('\n').filter(Boolean);
+      let n = 0;
+      const c = t => `<li>${t}</li>`;
+      return `<h1>Party Wall etc. Act 1996</h1><h2>Award</h2>
+${kv([['Building owner', v.buildingOwner], ["Building owner's property", ctx.project.siteAddress], ['Adjoining owner', ao], ["Adjoining owner's property", aoProp]])}
+<h3>Whereas</h3><ol>
+<li>The building owner served the following notice(s) on the adjoining owner under the Act: ${esc(v.notices || '__________')}.</li>
+<li>The adjoining owner ${esc(v.disputeBasis)}, and a dispute has arisen within the meaning of the Act.</li>
+<li>${two ? `The building owner appointed ${br(v.surveyor1)} and the adjoining owner appointed ${br(v.surveyor2)} as their surveyors under section 10(1)(b) of the Act, and the two surveyors have selected ${esc(v.third || '__________')} as the third surveyor.` : `The building owner and the adjoining owner concurred in the appointment of ${br(v.surveyor1)} as the agreed surveyor under section 10(1)(a) of the Act.`}${v.appointed ? ` (Appointed: ${esc(v.appointed)}.)` : ''}</li></ol>
+<h3>Now ${two ? 'we, the two surveyors,' : 'I, the agreed surveyor,'} make this award and determine that:</h3><ol>
+${c('The building owner may carry out the works described in Schedule 1 and shown on the drawings in Schedule 2, as set out in this award and in accordance with the Act, but not otherwise without further agreement or award.')}
+${c(`The schedule of condition of the adjoining owner's property${v.scheduleDate ? ` dated ${d(v.scheduleDate)}` : ''}, annexed as Schedule 3, is accepted as a record of its condition before the works start.`)}
+${c("The works shall be carried out in a proper and workmanlike manner, in accordance with the Building Regulations and other statutory requirements, and so as not to cause unnecessary inconvenience to the adjoining owner (section 7(1)).")}
+${c(`Work which is noisy, or which causes vibration in the adjoining property, shall be done only between ${esc(v.hours)}.`)}
+${c("The building owner shall make good all damage to the adjoining owner's property caused by the works, or, if the adjoining owner requires, pay compensation in place of making good (sections 7(2) and 11(8)).")}
+${c("The building owner shall give the adjoining owner reasonable notice before any access to the adjoining property is needed, under section 8 of the Act.")}
+${c(`${two ? 'The surveyors' : 'The agreed surveyor'} shall be given access to inspect the works at reasonable times on reasonable notice.`)}
+${c('The building owner shall bear the whole cost of the works and of making good, and shall pay the costs of making this award: ' + (two ? `${v.fee1 ? gbp(v.fee1) : '£______'} to the building owner's surveyor and ${v.fee2 ? gbp(v.fee2) : '£______'} to the adjoining owner's surveyor` : `${v.fee1 ? gbp(v.fee1) : '£______'} to the agreed surveyor`) + ', plus VAT where applicable, and any reasonable further costs of inspecting the works.')}
+${sp.map(x => c(esc(x))).join('')}
+${c(`If the works are not begun within 12 months of the date of the relevant notice, the authority given by this award ends.`)}
+${c(`${two ? 'The surveyors reserve' : 'The agreed surveyor reserves'} the right to make further awards on any matter in dispute under the Act in connection with the works.`)}
+${c("Nothing in this award relieves the building owner of liability for negligence, or gives rights over the adjoining owner's property beyond those in the Act.")}</ol>
+<p>Either party may appeal against this award to the county court within 14 days of the day on which it is served on them (section 10(17)).</p>
+<p>Date of award: ${d(v.date)}</p>
+<div class="two">${signature(two ? "Building owner's surveyor" : 'Agreed surveyor', '')}${two ? signature("Adjoining owner's surveyor", '') : signature('Witness', '')}</div>
+<div class="pagebreak"></div><h3>Schedule 1: the works</h3><div class="box">${br(v.works)}</div>
+<h3>Schedule 2: drawings</h3><div class="box">${br(v.drawings || 'See attached drawings')}</div>
+<h3>Schedule 3: schedule of condition</h3><p>Schedule of condition${v.scheduleDate ? ` dated ${d(v.scheduleDate)}` : ''}, attached.</p>`;
+    },
+  })),
+
   // ===== Contract administration =====
   {
     id: 'interim', group: 'Contract administration', title: 'Interim certificate', numbered: true,
@@ -384,7 +450,7 @@ ${signature('Architect / contract administrator', (ctx.settings || {}).signatory
       { section: 'Contract' }, ...CONTRACT_FIELDS,
       { k: 'pcDate', label: 'Date of practical completion', type: 'date', def: ctx => ctx.pc?.pcDate || '' },
       { k: 'rectEnd', label: 'End of rectification period', type: 'date', def: ctx => ctx.pc?.rectEnd || '' },
-      { k: 'defectsList', label: 'Schedule of defects issued on', type: 'date', def: () => '' },
+      { k: 'defectsList', label: 'Schedule of defects issued on', type: 'date', def: ctx => ctx.project.defectsListIssued || '' },
       { k: 'madeGood', label: 'Defects made good on', type: 'date', def: () => today() },
     ],
     summary: v => `Made good ${v.madeGood ? niceDay(v.madeGood) : ''}`,
@@ -434,7 +500,7 @@ ${signature('Architect / contract administrator', (ctx.settings || {}).signatory
       { k: 'lender', label: 'Lender / conveyancer to return to', def: () => '' },
       { k: 'role', label: 'Our involvement', type: 'select', options: ['Designed and monitored the construction', 'Monitored the construction only', 'Designed and monitored the conversion', 'Monitored the conversion only'], def: () => 'Designed and monitored the construction' },
       { section: 'Stage inspections (date, or leave blank)' },
-      ...['Foundations', 'Damp-proof course and oversite', 'Superstructure to wall plate', 'Roof structure and covering', 'Drainage', 'First fix / pre-plaster', 'Completion'].map((st, i) => ({ k: 'insp' + i, label: st, type: 'date', def: () => '' })),
+      ...PCC_STAGES.map((st, i) => ({ k: 'insp' + i, label: st, type: 'date', def: ctx => (ctx.visits || []).filter(x => x.stage === st).map(x => x.date).sort().pop() || '', hint: i === 0 ? 'Filled in from site visit reports.' : '' })),
       { k: 'bcRef', label: 'Building control completion certificate (ref / date)', def: () => '' },
       { section: 'Consultant' },
       { k: 'consultant', label: 'Name of professional consultant', def: ctx => ctx.settings?.signatory || '' },
@@ -447,7 +513,7 @@ ${signature('Architect / contract administrator', (ctx.settings || {}).signatory
     compute: v => ({ liabilityEnds: v.date ? addMonths(v.date, 72) : '' }),
     summary: v => `${String(v.property).split('\n')[0]}`,
     render(v, ctx) {
-      const stages = ['Foundations', 'Damp-proof course and oversite', 'Superstructure to wall plate', 'Roof structure and covering', 'Drainage', 'First fix / pre-plaster', 'Completion'];
+      const stages = PCC_STAGES;
       return `${letterhead(ctx)}<h1>Professional consultant's certificate</h1><p class="sub">Record of inspections and certificate details</p>
 ${kv([['Applicant(s)', v.applicant], ['Property', v.property], ['Builder / developer', v.developer], ['Return to', v.lender], ['Involvement', v.role]])}
 <h3>Stage inspections</h3><table class="grid"><tr><th>Stage</th><th>Inspected</th><th>Stage</th><th>Inspected</th></tr>${[0, 2, 4, 6].map(i => `<tr><td>${esc(stages[i])}</td><td>${d(v['insp' + i])}</td><td>${esc(stages[i + 1] || '')}</td><td>${stages[i + 1] ? d(v['insp' + (i + 1)]) : ''}</td></tr>`).join('')}</table>

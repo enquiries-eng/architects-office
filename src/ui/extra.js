@@ -1,5 +1,6 @@
 // Providers and subcontractors, utilities and statutory authorities, and forms and certificates.
 import { S, log, go, userName } from '../app.js';
+import { can } from '../data/permissions.js';
 import { TEMPLATES, GROUPS, templateById, defaults, FORM_CSS, gbp } from '../rules/forms.js';
 import { today, daysBetween, addMonths } from '../rules/dates.js';
 import { emailDialog, signature } from './email.js';
@@ -143,6 +144,8 @@ export function formContext(api) {
   return {
     project: P, settings: S.store.settings(), owners: P.partyWall?.owners || [], providers: entries('provider'), docs,
     lastContract: lastCA?.values, pc: pc?.values, pcIssued: pc?.status === 'issued',
+    notices: P.partyWall?.notices || [], drawings: entries('drawing'), visits: entries('visit'),
+    lastSchedule: docs.filter(x => x.templateId === 'pw_schedule').map(x => x.values?.date).filter(Boolean).sort().pop() || '',
   };
 }
 
@@ -191,7 +194,7 @@ function formEditor(el, api, docId) {
   };
   el.innerHTML = `<a href="#/p/${esc(api.P.id)}/forms" class="back">← All forms</a>
     <div class="page-head"><h2>${esc(t.title)}${doc.number ? ` No. ${esc(doc.number)}` : ''} <span class="pill ${doc.status === 'issued' ? 'ok' : doc.status === 'void' ? 'bad' : 'warn'}">${STATUS_LABEL[doc.status]}</span></h2>
-      <div class="actions"><button id="save">Save</button>${doc.status === 'draft' ? '<button class="primary" id="issue">Save and mark issued</button>' : ''}<button id="print">Print</button><button id="email">Email</button>
+      <div class="actions"><button id="save">Save</button>${doc.status === 'draft' ? '<button class="primary" id="issue">Save and mark issued</button>' : ''}<button id="print">Print</button><button id="email">Email</button>${doc.status === 'issued' && can(S.me, 'portal') ? `<button id="share" class="${doc.shared ? 'okb' : ''}">${doc.shared ? 'Shared with client ✓' : 'Share with client'}</button>` : ''}
       ${doc.status !== 'void' && S.me.role === 'manager' ? '<button class="ghost" id="void">Void</button>' : ''}</div></div>
     ${doc.status === 'issued' ? `<p class="hint">Issued ${day(doc.issuedAt)} by ${esc(userName(doc.issuedBy))}. Changes after issue are recorded in the change log.</p>` : ''}
     <p class="muted small">These are the practice's own plain-English templates, not a copy of any published standard form. Have the appointment contract and certificates checked by your solicitor or professional body before first use.</p>
@@ -217,6 +220,12 @@ function formEditor(el, api, docId) {
   $('#void')?.addEventListener('click', async () => {
     if (!await confirmBox('Void this document? It stays on record but no longer counts.', 'Void')) return;
     await save({ status: 'void' }, 'Voided'); api.rerender();
+  });
+  $('#share')?.addEventListener('click', async () => {
+    const v = { ...values, ...formData(form) };
+    const shared = !doc.shared;
+    await api.putEntry('form', { ...doc, shared, sharedHtml: shared ? t.render(v, ctx, doc) : '', sharedTitle: `${t.title}${doc.number ? ' No. ' + doc.number : ''}` }, shared ? 'Shared with client' : 'Stopped sharing with client', t.title);
+    toast(shared ? 'Shared on the client portal' : 'No longer shared'); api.rerender();
   });
   $('#email').addEventListener('click', () => {
     const v = { ...values, ...formData(form) };

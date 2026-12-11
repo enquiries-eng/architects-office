@@ -144,6 +144,30 @@ input[type=checkbox]{width:auto;accent-color:var(--accent);transform:scale(1.15)
 .demo-note{margin-top:1.2em;background:var(--accent-soft);padding:.8em 1em;border-radius:9px;font-size:.85rem;line-height:1.7}
 .login .link{margin-top:1em;font-size:.85rem}
 
+/* today */
+.today-panel{border-left:4px solid var(--accent)} .todo{list-style:none;margin:0;padding:0}
+.todo li a{display:flex;gap:.6em;align-items:baseline;padding:.45em 0;border-bottom:1px solid #f0ede6;color:var(--ink);text-decoration:none}
+.todo li a:hover{background:#faf8f3} .todo li a span:nth-child(2){flex:1} .todo small{color:var(--muted);white-space:nowrap}
+.todo .dot{width:9px;height:9px;border-radius:50%;flex:none;background:#9aa7b4;transform:translateY(-1px);animation:none;box-shadow:none}
+.todo .bad .dot{background:var(--bad)} .todo .warn .dot{background:var(--warn)}
+/* fees */
+.feebar>div{display:grid;grid-template-columns:130px 1fr 90px;gap:.6em;align-items:center;margin:.35em 0;font-size:.88rem}
+.feebar b{text-align:right;font-variant-numeric:tabular-nums} .fb{position:relative;height:12px;background:#f1eee7;border-radius:6px;overflow:hidden}
+.fb i{position:absolute;left:0;top:0;bottom:0;border-radius:6px} .fb .fee{background:#cbbfa8} .fb .inv{background:#e7b79c} .fb .paid{background:var(--accent)} .fb .time{background:#8aa696} .fb .over{background:var(--bad)}
+.actions-cell{white-space:normal;min-width:220px} .actions-cell .small{margin:.1em 0}
+.table.prop input{padding:.3em .4em}
+/* site visits */
+.thumbs{display:flex;gap:.4em;flex-wrap:wrap;margin:.4em 0} .thumbs img{width:72px;height:72px;object-fit:cover;border-radius:6px;border:1px solid var(--line)}
+/* client portal */
+.portal{max-width:860px;margin:0 auto;padding:1.2em 1em 3em}
+.portal-head{display:flex;justify-content:space-between;align-items:center;padding:.8em 0 1.2em} .portal-head b{font:600 1.2rem var(--serif);display:block} .portal-head small{color:var(--muted)}
+.portal-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:1.4em;margin-bottom:1em;box-shadow:var(--shadow)}
+.portal-card.attn{border-color:var(--accent);background:#fffaf6} .portal-card h1{margin:.3em 0 .1em}
+.stages{display:flex;flex-wrap:wrap;gap:.4em;margin:.8em 0} .stages span{font-size:.8rem;padding:.25em .7em;border-radius:999px;background:#f1eee7;color:var(--muted)}
+.stages span.done{background:var(--ok-soft);color:var(--ok)} .stages span.now{background:var(--accent);color:#fff}
+.appr{display:flex;justify-content:space-between;gap:1em;align-items:center;border-top:1px solid var(--line);padding-top:.8em;margin-top:.8em;flex-wrap:wrap}
+.plist{list-style:none;margin:0;padding:0} .plist li{display:flex;justify-content:space-between;align-items:center;gap:1em;padding:.55em 0;border-bottom:1px solid #f0ede6}
+.portal-foot{text-align:center;color:var(--muted);font-size:.8rem;margin-top:2em}
 /* email */
 .chips{display:flex;flex-wrap:wrap;gap:.35em;margin:-.3em 0 .8em} .chip{font-size:.78rem;padding:.25em .65em;border-radius:999px;background:#f2efe8;border-color:transparent}
 .chip:hover{border-color:var(--accent)} details.attach{margin:.6em 0;border:1px solid var(--line);border-radius:8px;padding:.5em .8em} details.attach summary{cursor:pointer;font-size:.88rem}

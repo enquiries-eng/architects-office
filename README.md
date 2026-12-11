@@ -66,7 +66,7 @@ Until the shared database is connected, the app runs in **demo mode**. Data stay
 ### Forms and certificates
 Templates fill in from the project and the practice details (Settings), then you complete them, save them, **mark them issued** and print them. Every change is logged.
 - **Appointment contract**: services (survey, planning, Building Regs, construction drawings, party wall, contract administration, PCC inspections) with a fee for each, extra-work rate, payment terms and pay-less wording, client duties under CDM and Building Regulations Part 2A, copyright licence, liability cap and PI insurance, termination, adjudication, and a 14-day cancellation right and form when the client is a consumer.
-- **Party wall**: section 1, 3 and 6 notices; acknowledgement and reply; letter of consent; section 4 counter notice; section 10(4) request to appoint a surveyor; appointment of a surveyor; section 8 notice of entry; and a schedule of condition.
+- **Party wall**: awards (agreed surveyor, and two surveyors with a third surveyor selected); section 1, 3 and 6 notices; acknowledgement and reply; letter of consent; section 4 counter notice; section 10(4) request to appoint a surveyor; appointment of a surveyor; section 8 notice of entry; and a schedule of condition.
 - **Contract administration**:
   - **Interim certificates**, numbered automatically. Each works out the retention and deducts the earlier issued certificates. Retention defaults to 5%, and 2.5% after practical completion.
   - **Practical completion**, which sets the end of the rectification period and adds a reminder to the overview.
@@ -76,14 +76,44 @@ Templates fill in from the project and the practice details (Settings), then you
 
 The wording is the practice's own plain English, not a copy of any published standard form (JCT, RIBA or UK Finance). Have it checked by a solicitor or your professional body before first use.
 
+### Today
+- The opening screen starts with **Today**: everything that needs doing across your projects, most urgent first. That covers overdue invoices, party wall replies and surveyor deadlines, council decisions due or overdue, sign-offs still waiting, utility enquiries to chase, insurance expiring, proposals with no answer, open snags, rectification periods ending, Land Registry titles still to check, and a backup reminder.
+- **Single-user mode** (Settings) hides the team features when it's just you.
+
+### Fee proposals and invoices (managers only)
+- **Fee proposals** work out hours for each service from the time similar projects actually took (when staff have clocked time), or from starting estimates, at your hourly rate. Edit, print or email the proposal.
+  - **Accepted** records the fee and drafts the appointment contract with those fees filled in.
+- **Invoices** are raised from the fee stages in the appointment contract, plus any extra lines.
+  - Each invoice is numbered across all projects (INV-0001…) when issued, has a due date from your payment terms, and is emailed as a PDF.
+  - Overdue invoices are chased 1, 7 and 14 days after the due date: automatically when direct email is set up and turned on in Settings, otherwise with one click.
+- The project overview shows **fees billed v. time spent**: fee agreed, invoiced, paid, and the cost of the hours worked.
+
+### Site visits
+- Record each visit with the stage inspected, notes, photos (the phone camera opens directly) and items to be put right. Print or email the report with the photos included.
+- Stage inspections fill in the professional consultant's certificate. Open items make the **schedule of defects**, and issuing it dates the making good certificate.
+
+### Client portal
+- Turn it on per project to give the client a private link.
+- The client sees progress and stages, key dates, the drawing register, issued documents and files you choose to share. They can **approve or ask for changes** with a signature, which is recorded in the change log as "Client (portal)".
+- The client never sees fees, internal notes, neighbours' details or anything not shared.
+- In demo mode the link only works in your own browser. With the shared database it works anywhere: deploy the `portal-file` function (see set-up).
+
 ### Email
 - An **Email** button sits next to Print on every form and certificate, Party Wall notice, approval and drawing issue sheet. **Write email** on Correspondence sends anything else, with project files attached if you want.
-- Documents are attached as **A4 PDFs**. The project's contacts (client, providers, adjoining owners) are offered as one-click recipients, and the subject and message are filled in for you.
+- Documents are attached as **A4 PDFs with real, searchable text**. The project's contacts (client, providers, adjoining owners) are offered as one-click recipients, and the subject and message are filled in for you.
 - Every email is filed in the project's **Correspondence**, with the PDF saved in the Correspondence folder.
 - **Sending straight from the app** needs the shared database and the email set-up below.
 - Without that set-up, **Open in email app** is used:
   - On a phone, or in the Android app, it opens the share sheet with the PDF attached.
   - On a computer, it saves the PDF and opens your email program with the address, subject and message filled in, ready for you to attach the PDF.
+
+### Planning submissions
+- Each submission records the council reference, the Planning Portal reference and the case officer, with a link to that council's planning search and a button to copy the reference.
+- Decisions due within a week, or overdue, appear on Today. **Email case officer** writes the chasing email for you.
+
+### Backup
+- **Settings → Download backup** saves everything (projects, records, users, settings and every file) as one zip. Today reminds you if it's been over a week.
+- In demo mode you can restore from a backup. With the shared database, keep downloading the zip weekly, and consider Supabase's own daily backups (paid plans).
 
 ### Checkers
 - **NDSS**: checks each dwelling's gross internal area against its bedroom, bedspace and storey count, plus built-in storage, bedroom areas and widths (2.75 m for the main double), bedspace totals and ceiling height (2.3 m over 75% of the GIA). It takes any number of units and prints a schedule.
@@ -91,6 +121,7 @@ The wording is the practice's own plain English, not a copy of any published sta
 - **Building Regulations**: tick the work involved to see which Approved Documents (A to T, and Regulation 7) are likely to apply, with the reasons. It also flags higher-risk buildings and competent person schemes.
 
 ### Party wall notices
+- Adjoining owners record the **Land Registry title number**, tenure and the date the title was checked, with a link to HM Land Registry. Unchecked titles are flagged.
 - Record adjoining owners, then raise **section 1, 3 or 6** notices.
 - The app works out the service date (posted notices allow 2 working days, skipping bank holidays), the 14-day reply date, the earliest start (1 or 2 months), and the 12-month lapse date.
 - It flags deemed disputes, early start dates and the section 10(4) 10-day deadline.
@@ -124,6 +155,10 @@ The wording is the practice's own plain English, not a copy of any published sta
 4. In the app, as manager, open **Settings → Email**, tick **Direct sending is set up**, and make sure the practice email is filled in, because replies go there. Optionally tick **Send a copy of every email to the practice email**.
 
 Only signed-in staff with an active account can send. The function refuses everyone else.
+
+### Client portal downloads (optional)
+
+Deploy [`supabase/functions/portal-file/index.ts`](supabase/functions/portal-file/index.ts) as a function named `portal-file`, the same way as `send-email`, with JWT verification on. It needs no extra secrets. Without it, the portal still shows progress, documents and approvals, but clients can't download shared files.
 
 The anon key is designed to be public. What each person can see is enforced by the row-level security rules in `schema.sql`.
 

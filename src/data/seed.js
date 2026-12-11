@@ -60,7 +60,14 @@ export async function seed(db, { hash, uid }) {
   ent('provider', { type: 'Structural engineer', company: 'Example Structures', status: 'Appointed', quote: 650, quoteDate: addDays(t, -40), appointedDate: addDays(t, -35), scope: 'Beam and foundation calculations.', insurance: 'PI £1m', insuranceExpiry: addDays(t, 20), files: [] });
   ent('provider', { type: 'Building control (local authority)', company: 'Sandwell Building Consultancy', status: 'Enquiry sent', scope: 'Full plans application.', files: [] });
   ent('utility', { service: 'Build over / near a public sewer', provider: 'Severn Trent Water', kind: 'Agreement / licence', status: 'Enquiry sent', applied: addDays(t, -26), files: [] });
+  ent('invoice', { status: 'issued', number: 'INV-0001', date: addDays(t, -30), dueDate: addDays(t, -16), vatRate: 0, clientName: 'Mr and Mrs J Carter', clientAddress: '14 Elm Road\nOldbury\nB69 1AA', clientEmail: 'carter@example.com', restricted: true, issuedAt: addDays(t, -30),
+    lines: [{ serviceKey: 'feeSurvey', description: 'Measured survey and existing drawings', amount: 450 }, { serviceKey: 'feePlanning', description: 'Planning drawings and application', amount: 950 }], reminders: [{ stage: 1, at: addDays(t, -15), how: 'handed-off' }] }, -30);
+  ent('form', { templateId: 'appointment', number: '', status: 'issued', issuedAt: addDays(t, -60), updatedBy: mgr.id,
+    values: { clientName: 'Mr and Mrs J Carter', clientAddress: '14 Elm Road\nOldbury\nB69 1AA', consumer: true, offPremises: true, feeSurvey: 450, feePlanning: 950, feeBR: 550, feePartyWall: '', feeConstruction: '', feeCA: '', feePCC: '', hourly: 50, payDays: 14, interest: 8, liabilityCap: 250000, start: addDays(t, -60) } }, -60);
+  ent('visit', { date: addDays(t, -8), stage: 'General progress', weather: 'Dry, overcast', present: 'Site manager', by: 'Sam Taylor', notes: 'Foundations for the side extension poured. Party wall at no. 12 unaffected; no new cracking seen.', photos: [],
+    snags: [{ location: 'Rear garden', text: 'Spoil heap against neighbour\'s fence: move back 1 m', done: false }] }, -8);
   ent('utility', { service: 'Electricity', provider: 'National Grid Electricity Distribution', kind: 'Alteration / diversion', status: 'Quote received', applied: addDays(t, -40), quote: 1240, quoteExpiry: addDays(t, 50), files: [] });
+  first.portal = { enabled: true, token: 'dec0de00000000000000000000000000000000000000000d' };
   db.entries.push({ id: uid(), projectId: first.id, section: 'submissions', userId: mgr.id, createdAt: addDays(t, -20) + 'T10:00:00Z',
     kind: 'planning', authority: 'Sandwell', reference: `DC/${yr}/00000`, submittedDate: addDays(t, -20), validatedDate: addDays(t, -13), decision: '', replies: [{ date: addDays(t, -13), summary: 'Validated. Case officer allocated.' }] });
   db.entries.push({ id: uid(), projectId: first.id, section: 'correspondence', userId: sam.id, createdAt: addDays(t, -25) + 'T10:00:00Z',

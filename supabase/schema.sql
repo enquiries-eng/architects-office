@@ -11,7 +11,7 @@ create table if not exists public.profiles (
   name text not null default '',
   role text not null default 'worker' check (role in ('manager', 'worker')),
   perms text[] not null default array['checklist','timeline','brief','research','concept','design','review','revisions',
-    'approvals','pack','submissions','correspondence','documents','checkers','partywall','providers','utilities','forms','time'],
+    'approvals','pack','submissions','correspondence','documents','checkers','partywall','providers','utilities','forms','visits','portal','time'],
   active boolean not null default true,
   created_at timestamptz not null default now()
 );
@@ -178,3 +178,66 @@ exception when duplicate_object then null; end $$;
 do $$ begin
   alter publication supabase_realtime add table public.records;
 exception when duplicate_object then null; end $$;
+
+-- Client portal ------------------------------------------------------------------------------
+-- Clients open a link with a long random token. These functions return only a whitelist of what
+-- the client may see, and let them decide on approvals addressed to the client. Nothing else.
+create index if not exists projects_portal_token on public.projects ((doc->'portal'->>'token'));
+
+create or replace function public.portal_project(p_token text) returns public.projects
+language sql stable security definer set search_path = public as $$
+  select * from projects
+  where length(coalesce(p_token, '')) >= 32 and doc->'portal'->>'token' = p_token and coalesce((doc->'portal'->>'enabled')::boolean, false)
+  limit 1;
+$$;
+
+create or replace function public.portal_get(p_token text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare pr projects; s jsonb;
+begin
+  pr := public.portal_project(p_token);
+  if pr.id is null then return null; end if;
+  select doc into s from app_settings where id = 1;
+  return jsonb_build_object(
+    'project', jsonb_build_object('id', pr.id, 'number', pr.number, 'name', pr.doc->>'name', 'siteAddress', pr.doc->>'siteAddress',
+      'status', pr.doc->>'status', 'clientName', pr.doc->'client'->>'name',
+      'checklist', (select coalesce(jsonb_agg(jsonb_build_object('stage', c->>'stage', 'label', c->>'label', 'done', coalesce((c->>'done')::boolean, false))), '[]'::jsonb)
+                    from jsonb_array_elements(coalesce(pr.doc->'checklist', '[]'::jsonb)) c where not coalesce((c->>'managerOnly')::boolean, false)),
+      'timeline', (select coalesce(jsonb_agg(jsonb_build_object('name', t->>'name', 'start', t->>'start', 'end', t->>'end')), '[]'::jsonb)
+                    from jsonb_array_elements(coalesce(pr.doc->'timeline', '[]'::jsonb)) t)),
+    'settings', jsonb_build_object('practice', s->>'practice', 'email', s->>'email', 'phone', s->>'phone', 'address', s->>'address'),
+    'entries', (select coalesce(jsonb_agg(case r.doc->>'section'
+        when 'approvals' then jsonb_build_object('id', r.id, 'section', 'approvals', 'item', r.doc->>'item', 'note', r.doc->>'note', 'status', r.doc->>'status',
+                                                 'requestedAt', r.doc->>'requestedAt', 'decidedAt', r.doc->>'decidedAt', 'approverName', r.doc->>'approverName', 'comments', r.doc->>'comments')
+        when 'drawing' then jsonb_build_object('id', r.id, 'section', 'drawing', 'number', r.doc->>'number', 'title', r.doc->>'title', 'revs', r.doc->'revs')
+        else jsonb_build_object('id', r.id, 'section', 'form', 'title', r.doc->>'sharedTitle', 'sharedHtml', r.doc->>'sharedHtml', 'issuedAt', r.doc->>'issuedAt') end), '[]'::jsonb)
+      from records r where r.project_id = pr.id and r.col = 'entries' and not r.restricted
+        and ((r.doc->>'section' = 'approvals' and r.doc->>'approverType' = 'client') or r.doc->>'section' = 'drawing'
+             or (r.doc->>'section' = 'form' and coalesce((r.doc->>'shared')::boolean, false)))),
+    'files', (select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'name', r.doc->>'name', 'folder', r.doc->>'folder', 'size', r.doc->'size', 'createdAt', r.created_at)), '[]'::jsonb)
+      from records r where r.project_id = pr.id and r.col = 'files' and not r.restricted and coalesce((r.doc->>'shared')::boolean, false))
+  );
+end $$;
+
+create or replace function public.portal_approve(p_token text, p_id uuid, p_status text, p_name text, p_comments text, p_signature text) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare pr projects; r records;
+begin
+  if p_status not in ('approved', 'changes', 'rejected') then raise exception 'Invalid decision'; end if;
+  if length(trim(coalesce(p_name, ''))) < 2 then raise exception 'Please give your name'; end if;
+  pr := public.portal_project(p_token);
+  if pr.id is null then raise exception 'This link is not valid'; end if;
+  select * into r from records where id = p_id and project_id = pr.id and col = 'entries' and not restricted
+    and doc->>'section' = 'approvals' and doc->>'approverType' = 'client' and doc->>'status' = 'pending';
+  if r.id is null then raise exception 'Nothing to approve'; end if;
+  update records set doc = doc || jsonb_build_object('status', p_status, 'approverName', left(p_name, 120), 'comments', left(coalesce(p_comments, ''), 4000),
+    'signature', left(coalesce(p_signature, ''), 300000), 'decidedAt', to_char(now() at time zone 'Europe/London', 'YYYY-MM-DD'), 'method', 'Client portal'), updated_at = now()
+  where id = p_id;
+  insert into records (col, project_id, user_id, doc) values ('activity', pr.id, coalesce((pr.doc->>'createdBy')::uuid, pr.members[1]),
+    jsonb_build_object('action', 'Client decision via portal', 'byClient', true, 'detail', (r.doc->>'item') || ': ' || p_status || ' (' || left(p_name, 120) || ')'));
+  return true;
+end $$;
+
+revoke all on function public.portal_project(text) from public;
+grant execute on function public.portal_get(text) to anon, authenticated;
+grant execute on function public.portal_approve(text, uuid, text, text, text, text) to anon, authenticated;

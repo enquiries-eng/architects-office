@@ -7,26 +7,31 @@ export const COUNCILS = {
   sandwell: {
     name: 'Sandwell', list: 'Validation Checklist, September 2023 (in force 1 October 2023)', checked: true,
     url: 'https://www.sandwell.gov.uk/downloads/download/427/validation-checklist',
+    publicAccess: 'https://www.sandwell.gov.uk/planning/view-planning-applications', refHint: 'Sandwell references look like DC/26/12345',
     codes: { cil: 'M1', noise: 'M2', air: 'M3', transport: 'M4', parking: 'M5', fra: 'M6', suds: 'M7', ecology: 'M8', habitat: 'M7', coal: 'M8', contam: 'M9', affordable: 'M10', s106: 'M11', viability: 'M12', fume: 'M13', sequential: 'M14', eia: 'M15', heritage: 'M16', trees: 'M17' },
   },
   dudley: {
     name: 'Dudley', list: 'Planning Validation Checklist (reviewed October 2023)', checked: false,
     url: 'https://www.dudley.gov.uk/residents/planning/planning-services/apply-for-planning-permission/validation-checklist-for-planning-applications',
+    publicAccess: 'https://www5.dudley.gov.uk/swiftlg/apas/run/wphappcriteria.display', refHint: 'Dudley references look like P26/1234',
     codes: {},
   },
   birmingham: {
     name: 'Birmingham', list: 'Local Information Requirements, December 2021', checked: false,
     url: 'https://www.birmingham.gov.uk/LocalInformationRequirements',
+    publicAccess: 'https://www.birmingham.gov.uk/planningonline', refHint: 'Birmingham references look like 2026/01234/PA',
     codes: {}, extra: ['ndssStatement', 'cil'],
   },
   wolverhampton: {
     name: 'Wolverhampton', list: 'Validation checklist (see council website)', checked: false,
     url: 'https://wolverhampton.gov.uk/planning/apply-planning-permission',
+    publicAccess: 'https://planningonline.wolverhampton.gov.uk/online-applications/', refHint: 'Wolverhampton references look like 26/01234/FUL',
     codes: {},
   },
   walsall: {
     name: 'Walsall', list: 'Validation requirements for minor and major applications, March 2024', checked: true,
     url: 'https://go.walsall.gov.uk/planning-and-building-control/apply-for-planning-permission/before-you-apply-for-planning-permission-',
+    publicAccess: 'https://planning.walsall.gov.uk/swift/apas/run/wchvarylogin.display', refHint: '',
     codes: { site: 'LV8', floor: 'LV9', elev: 'LV10', street: 'LV11', sections: 'LV12', parking: 'LV13', heritage: 'LV14', trees: 'LV15', ecology: 'LV16', fra: 'LV17', suds: 'LV17', coal: 'LV18', hra: 'LV19', bng: 'LV20', noise: 'LV21', contam: 'LV22', transport: 'LV23', travel: 'LV24', air: 'LV25', planningStatement: 'LV26', landscape: 'LV27', eia: 'LV28', sequential: 'LV29', retailImpact: 'LV30' },
     extra: ['hra', 'planningStatement', 'landscape', 'retailImpact', 'travel'],
   },

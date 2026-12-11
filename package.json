@@ -17,7 +17,9 @@
     "@capacitor/filesystem": "^8.1.6",
     "@capacitor/share": "^8.0.3",
     "@supabase/supabase-js": "^2.49.0",
-    "html2pdf.js": "^0.14.0"
+    "html2canvas": "^1.4.1",
+    "jspdf": "^4.2.1",
+    "jszip": "^3.10.1"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.6.3",

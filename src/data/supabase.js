@@ -158,6 +158,21 @@ export function createSupabaseStore({ url, key, domain }) {
       }
       return data;
     },
+    // Client portal: anonymous access through security-definer functions (see schema.sql).
+    async portalGet(token) {
+      const { data, error } = await sb.rpc('portal_get', { p_token: token });
+      fail(error);
+      return data;
+    },
+    async portalApprove(token, id, { status, name, comments, signature }) {
+      fail((await sb.rpc('portal_approve', { p_token: token, p_id: id, p_status: status, p_name: name, p_comments: comments || '', p_signature: signature || '' })).error);
+      return true;
+    },
+    async portalFile(token, fileId) {
+      const { data, error } = await sb.functions.invoke('portal-file', { body: { token, fileId } });
+      if (error || !data?.url) throw new Error('File not available');
+      return (await fetch(data.url)).blob();
+    },
     async fileBlob(doc) {
       const { data, error } = await sb.storage.from(BUCKET).download(doc.path);
       fail(error);

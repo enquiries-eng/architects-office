@@ -3,12 +3,15 @@ import { S, log, go, clockIn, clockOut, userName, logHours, projectFinance, init
 import { can } from '../data/permissions.js';
 import { PROJECT_TYPES, SIZES, STAGES, buildChecklist, buildTimeline } from '../rules/checklist.js';
 import { COUNCILS } from '../rules/validation.js';
-import { today, addWeeks, addDays, daysBetween, parseDay } from '../rules/dates.js';
+import { today, addWeeks, addDays, daysBetween, parseDay, niceDay as niceDayText } from '../rules/dates.js';
 import { esc, $, $$, toast, modal, field, money, hours, day, nl2br, confirmBox, saveFile, printOrSave, signaturePad } from './dom.js';
 import { sget, sset } from './dom.js';
 import { ndssTool, validationTool, bregsTool, partyWallTool } from './tools.js';
 import { providersTab, utilitiesTab, formsTab, pickTemplate, extraDates } from './extra.js';
 import { emailDialog, signature } from './email.js';
+import { invoicesTab, proposalsTab, feeBar } from './money.js';
+import { visitsTab } from './visits.js';
+import { portalPanel, bindPortalPanel } from './portal.js';
 
 export const PROJECT_TABS = [
   ['overview', 'Overview', null],
@@ -20,6 +23,7 @@ export const PROJECT_TABS = [
   ['design', 'Design', 'design'],
   ['review', 'Review', 'review'],
   ['revisions', 'Revisions', 'revisions'],
+  ['visits', 'Site visits', 'visits'],
   ['approvals', 'Approvals', 'approvals'],
   ['pack', 'Planning pack', 'pack'],
   ['submissions', 'Submissions', 'submissions'],
@@ -31,6 +35,8 @@ export const PROJECT_TABS = [
   ['partywall', 'Party wall', 'partywall'],
   ['forms', 'Forms & certificates', 'forms'],
   ['time', 'Time', 'time'],
+  ['proposals', 'Fee proposals', 'accounts'],
+  ['invoices', 'Invoices', 'accounts'],
   ['accounts', 'Accounts', 'accounts'],
   ['activity', 'Change log', null],
 ];
@@ -89,6 +95,8 @@ async function overview(el) {
   const done = items.filter(c => c.done).length;
   const pct = items.length ? Math.round(done / items.length * 100) : 0;
   const upcoming = upcomingDates();
+  const single = !!S.store.settings().singleUser;
+  const fin = S.me.role === 'manager' ? await projectFinance(P, D.logs, entries('accounts'), entries('invoice')) : null;
   el.innerHTML = `<div class="cols2">
     <div>
       <div class="panel"><div class="panel-head"><h2>Project details</h2>${S.me.role === 'manager' || can(S.me, 'newproject') ? '<button class="small" id="edit">Edit</button>' : ''}</div>
@@ -99,19 +107,22 @@ async function overview(el) {
         </dl></div>
       <div class="panel"><h2>Client</h2><dl class="dl"><dt>Name</dt><dd>${esc(P.client?.name)}</dd><dt>Address</dt><dd>${nl2br(P.client?.address)}</dd>
         <dt>Phone</dt><dd>${esc(P.client?.phone || '—')}</dd><dt>Email</dt><dd>${P.client?.email ? `<a href="mailto:${esc(P.client.email)}">${esc(P.client.email)}</a>` : '—'}</dd></dl></div>
-      <div class="panel"><div class="panel-head"><h2>Team</h2>${S.me.role === 'manager' ? '<button class="small" id="team">Change team</button>' : ''}</div>
-        <div class="team">${(P.members || []).map(m => `<span class="person"><span class="av">${esc(initials(userName(m)))}</span>${esc(userName(m))}</span>`).join('')}</div></div>
+      ${single ? '' : `<div class="panel"><div class="panel-head"><h2>Team</h2>${S.me.role === 'manager' ? '<button class="small" id="team">Change team</button>' : ''}</div>
+        <div class="team">${(P.members || []).map(m => `<span class="person"><span class="av">${esc(initials(userName(m)))}</span>${esc(userName(m))}</span>`).join('')}</div></div>`}
+      ${can(S.me, 'portal') ? portalPanel(api()) : ''}
     </div>
     <div>
       <div class="panel"><h2>Progress</h2><div class="bar big"><span style="width:${pct}%"></span></div><p>${done} of ${items.length} checklist items done (${pct}%).</p>
         <ul class="next">${items.filter(c => !c.done).slice(0, 4).map(c => `<li><span class="muted">${esc(c.stage)}</span> ${esc(c.label)}</li>`).join('')}</ul>
         ${can(S.me, 'checklist') ? `<a href="#/p/${esc(P.id)}/checklist">Open checklist →</a>` : ''}</div>
+      ${fin ? `<div class="panel"><div class="panel-head"><h2>Fees billed v. time spent</h2><a class="small" href="#/p/${esc(P.id)}/invoices">Invoices →</a></div>${feeBar(fin)}</div>` : ''}
       <div class="panel"><h2>Coming up</h2>${upcoming.length ? `<ul class="dates">${upcoming.map(u => `<li class="${u.late ? 'late' : ''}"><b>${day(u.date)}</b> ${esc(u.text)}</li>`).join('')}</ul>` : '<p class="muted">No dates yet.</p>'}</div>
       <div class="panel"><h2>Recent work by the team</h2>${activityList(D.activity.slice(-8).reverse())}
         <a href="#/p/${esc(P.id)}/activity">Full change log →</a></div>
     </div></div>`;
   $('#edit')?.addEventListener('click', editDetails);
   $('#team')?.addEventListener('click', editTeam);
+  bindPortalPanel(api());
 }
 
 function upcomingDates() {
@@ -135,7 +146,7 @@ function upcomingDates() {
 
 function activityList(rows) {
   if (!rows.length) return '<p class="muted">Nothing yet.</p>';
-  return `<ul class="activity">${rows.map(a => `<li><span class="av sm">${esc(initials(userName(a.userId)))}</span><div><b>${esc(userName(a.userId))}</b> ${esc(a.action)}${a.detail ? `: <span class="muted">${esc(a.detail)}</span>` : ''}<br><small class="muted">${esc(new Date(a.createdAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }))}</small></div></li>`).join('')}</ul>`;
+  return `<ul class="activity">${rows.map(a => `<li><span class="av sm">${esc(initials(userName(a.userId)))}</span><div><b>${a.byClient ? 'Client (portal)' : esc(userName(a.userId))}</b> ${esc(a.action)}${a.detail ? `: <span class="muted">${esc(a.detail)}</span>` : ''}<br><small class="muted">${esc(new Date(a.createdAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }))}</small></div></li>`).join('')}</ul>`;
 }
 
 async function editDetails() {
@@ -537,13 +548,17 @@ async function submissions(el) {
         <div class="timeline-mini">
           <div><small>Submitted</small><b>${day(s.submittedDate)}</b></div><div><small>Validated</small><b>${day(s.validatedDate)}</b></div>
           <div><small>Decision due</small><b class="${late ? 'neg' : ''}">${day(tg)}</b></div><div><small>Decision</small><b>${day(s.decisionDate)}</b></div></div>
-        <p class="muted small">${esc(s.authority || '')}${SUB_KINDS[s.kind]?.note ? ' · ' + esc(SUB_KINDS[s.kind].note) : ''}</p>
+        <p class="muted small">${esc(s.authority || '')}${s.portalRef ? ` · Planning Portal ${esc(s.portalRef)}` : ''}${s.officer ? ` · Case officer ${esc(s.officer)}` : ''}${SUB_KINDS[s.kind]?.note ? ' · ' + esc(SUB_KINDS[s.kind].note) : ''}</p>
         ${(s.replies || []).length ? `<h4>Replies and correspondence</h4><ul class="dates">${s.replies.map(r => `<li><b>${day(r.date)}</b> ${esc(r.summary)}</li>`).join('')}</ul>` : ''}
-        <div class="actions"><button class="small" data-reply="${esc(s.id)}">+ Add reply</button> <button class="small ghost" data-edit="${esc(s.id)}">Edit dates / decision</button></div>${stamp(s)}</article>`;
+        <div class="actions"><button class="small" data-reply="${esc(s.id)}">+ Add reply</button> <button class="small ghost" data-edit="${esc(s.id)}">Edit dates / decision</button>
+          ${COUNCILS[P.council]?.publicAccess && s.kind !== 'br' ? `<a class="button small ghost" href="${esc(COUNCILS[P.council].publicAccess)}" target="_blank" rel="noopener">${esc(COUNCILS[P.council].name)} planning search ↗</a>` : ''}
+          ${s.reference ? `<button class="small ghost" data-copy="${esc(s.reference)}">Copy ref</button>` : ''}<a class="button small ghost" href="https://www.planningportal.co.uk/applications" target="_blank" rel="noopener">Planning Portal ↗</a>
+          ${!s.decision ? `<button class="small${late ? ' primary' : ''}" data-chase="${esc(s.id)}">Email case officer</button>` : ''}</div>${stamp(s)}</article>`;
     }).join('') || '<p class="empty">Nothing submitted yet.</p>'}`;
   const edit = async (s, kind) => {
     const r = await modal(s ? 'Edit submission' : 'Log a submission', `<div class="grid2">${field('Type', 'kind', s?.kind || kind || 'planning', { type: 'select', options: Object.fromEntries(Object.entries(SUB_KINDS).map(([k, v]) => [k, v.label])) })}
-      ${field('Council / body', 'authority', s?.authority || COUNCILS[P.council]?.name || '')}${field('Reference', 'reference', s?.reference || '')}
+      ${field('Council / body', 'authority', s?.authority || COUNCILS[P.council]?.name || '')}${field('Council reference', 'reference', s?.reference || '', { hint: COUNCILS[P.council]?.refHint || '' })}
+      ${field('Planning Portal reference', 'portalRef', s?.portalRef || '', { placeholder: 'PP-12345678' })}${field('Case officer', 'officer', s?.officer || '')}${field('Case officer email', 'officerEmail', s?.officerEmail || '')}
       ${field('Major application (13 weeks)', 'major', s?.major ?? P.size === 'major', { type: 'checkbox' })}
       ${field('Date submitted', 'submittedDate', s?.submittedDate || today(), { type: 'date' })}${field('Date validated', 'validatedDate', s?.validatedDate || '', { type: 'date' })}
       ${field('Extension of time agreed to', 'agreedTarget', s?.agreedTarget || '', { type: 'date' })}
@@ -555,6 +570,13 @@ async function submissions(el) {
   };
   $('#add').addEventListener('click', () => edit(null));
   $$('[data-edit]', el).forEach(b => b.addEventListener('click', () => edit(list.find(x => x.id === b.dataset.edit))));
+  $$('[data-copy]', el).forEach(b => b.addEventListener('click', async () => { try { await navigator.clipboard.writeText(b.dataset.copy); toast('Reference copied: paste it into the council search'); } catch { toast(b.dataset.copy); } }));
+  $$('[data-chase]', el).forEach(b => b.addEventListener('click', () => {
+    const s = list.find(x => x.id === b.dataset.chase);
+    const tg = submissionTarget(s);
+    emailDialog({ api: api(), to: [s.officerEmail].filter(Boolean), subject: `${s.reference || 'Application'}: ${P.siteAddress}`,
+      body: `Dear ${s.officer || 'Sir or Madam'},\n\n${s.reference || 'Our application'}, ${P.siteAddress}\n\n${tg && tg < today() ? `The determination date for this application was ${niceDayText(tg)}. ` : ''}Could you let me know how the application is progressing, whether you need anything further from us, and when we can expect a decision?\n\nKind regards\n${signature()}` });
+  }));
   $$('[data-reply]', el).forEach(b => b.addEventListener('click', async () => {
     const s = list.find(x => x.id === b.dataset.reply);
     const r = await modal('Add a reply', `${field('Date', 'date', today(), { type: 'date' })}${field('What was said', 'summary', '', { type: 'textarea', required: true })}<div class="field"><label>Attach a copy</label><input type="file" name="upload" multiple></div>`);
@@ -581,7 +603,7 @@ async function documents(el) {
       ${isRestricted(active) ? '<p class="muted small">Only managers can see this folder.</p>' : ''}
       <table class="table"><thead><tr><th>Name</th><th>Size</th><th>Added</th><th></th></tr></thead><tbody>
       ${files.map(f => `<tr><td><button class="link" data-file="${esc(f.id)}">${esc(f.name)}</button></td><td>${(f.size / 1024).toFixed(0)} KB</td><td class="small">${esc(userName(f.userId))}, ${day(f.createdAt)}</td>
-        <td>${mgr || f.userId === S.me.id ? `<button class="small ghost" data-del="${esc(f.id)}">Delete</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">Empty folder</td></tr>'}</tbody></table></div></div>`;
+        <td>${!isRestricted(active) && can(S.me, 'portal') ? `<button class="small ${f.shared ? 'okb' : 'ghost'}" data-share="${esc(f.id)}" title="Show on the client portal">${f.shared ? 'Shared ✓' : 'Share with client'}</button> ` : ''}${mgr || f.userId === S.me.id ? `<button class="small ghost" data-del="${esc(f.id)}">Delete</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">Empty folder</td></tr>'}</tbody></table></div></div>`;
   $$('[data-folder]', el).forEach(b => b.addEventListener('click', () => { sset('ao.folder.' + P.id, b.dataset.folder); rerender(); }));
   bindFiles(el);
   $('#up').addEventListener('change', async e => {
@@ -591,6 +613,12 @@ async function documents(el) {
     }
     toast('Uploaded'); rerender();
   });
+  $$('[data-share]', el).forEach(b => b.addEventListener('click', async () => {
+    const f = D.files.find(x => x.id === b.dataset.share);
+    await S.store.put('files', { ...f, shared: !f.shared });
+    await log(P.id, f.shared ? 'Stopped sharing with client' : 'Shared with client', f.name);
+    rerender();
+  }));
   $$('[data-del]', el).forEach(b => b.addEventListener('click', async () => {
     const f = D.files.find(x => x.id === b.dataset.del);
     if (!await confirmBox(`Delete ${f.name}?`, 'Delete')) return;
@@ -674,14 +702,15 @@ async function time(el) {
 async function accounts(el) {
   if (S.me.role !== 'manager') { el.innerHTML = '<p>Managers only.</p>'; return; }
   let acc = entries('accounts')[0] || { feeAgreed: 0, basis: 'Fixed fee', invoices: [], expenses: [] };
-  const f = await projectFinance(P, D.logs, entries('accounts'));
+  const f = await projectFinance(P, D.logs, entries('accounts'), entries('invoice'));
   el.innerHTML = `<p class="muted">🔒 Only managers can see this tab and the accounts folders.</p>
     <div class="stats"><div><small>Fee agreed</small><b>${money(f.fee)}</b></div><div><small>Hours</small><b>${hours(f.hours)}</b></div><div><small>Staff cost</small><b>${money(f.cost)}</b></div>
       <div><small>Margin after costs</small><b class="${f.margin < 0 ? 'neg' : 'pos'}">${money(f.margin)}</b></div><div><small>Fee per hour worked</small><b>${f.hours ? money(f.perHour) : '—'}</b></div></div>
     <div class="cols2"><form class="panel" id="fee"><h2>Fee</h2>${field('Fee agreed (£)', 'feeAgreed', acc.feeAgreed, { type: 'number', num: true })}${field('Basis', 'basis', acc.basis, { type: 'select', options: ['Fixed fee', 'Hourly', 'Percentage of build cost', 'Staged fixed fee'] })}
       ${field('Notes', 'notes', acc.notes || '', { type: 'textarea', rows: 2 })}<button class="primary">Save fee</button></form>
     <div class="panel"><h2>Hours by person</h2><dl class="dl">${Object.entries(f.byUser).map(([u, h]) => `<dt>${esc(userName(u))}</dt><dd>${hours(h)} · ${money(h * (S.users.find(x => x.id === u)?.rate || 0))}</dd>`).join('') || '<dd>None yet</dd>'}</dl></div></div>
-    <div class="panel"><div class="panel-head"><h2>Invoices</h2><button class="small" id="inv">+ Invoice</button></div>
+    <p class="hint">Raise, email and chase invoices on the <a href="#/p/${esc(P.id)}/invoices">Invoices</a> tab. The list below is for invoices recorded by hand before that.</p>
+    <div class="panel"><div class="panel-head"><h2>Invoices recorded by hand</h2><button class="small" id="inv">+ Invoice</button></div>
       <table class="table"><thead><tr><th>No.</th><th>Date</th><th>Amount</th><th>Paid</th><th></th></tr></thead><tbody>${(acc.invoices || []).map((i, n) => `<tr><td>${esc(i.no)}</td><td>${day(i.date)}</td><td>${money(i.amount)}</td><td>${i.paid ? `Paid ${day(i.paidDate)}` : `<span class="pill warn">Due ${day(addDays(i.date, 14))}</span>`}</td><td>${i.paid ? '' : `<button class="small" data-paid="${n}">Mark paid</button>`}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">No invoices</td></tr>'}</tbody></table>
       <p class="muted small">Invoiced ${money(f.invoiced)} of ${money(f.fee)}; paid ${money(f.paid)}.</p></div>
     <div class="panel"><div class="panel-head"><h2>Expenses</h2><button class="small" id="exp">+ Expense</button></div>
@@ -715,4 +744,7 @@ const TABS = {
   overview, checklist, timeline, brief, research: genericSection('research'), concept: genericSection('concept'), design: genericSection('design'),
   review, revisions, approvals, pack, submissions, correspondence: genericSection('correspondence'), documents, checkers, partywall, time, accounts, activity,
   providers: el => providersTab(el, api()), utilities: el => utilitiesTab(el, api()), forms: el => formsTab(el, api()),
+  invoices: el => (S.me.role === 'manager' ? invoicesTab(el, api()) : (el.innerHTML = '<p>Managers only.</p>')),
+  proposals: el => (S.me.role === 'manager' ? proposalsTab(el, api()) : (el.innerHTML = '<p>Managers only.</p>')),
+  visits: el => visitsTab(el, api()),
 };

@@ -1,31 +1,38 @@
-// Email from inside the app. Documents go as A4 PDFs. Sends directly when the shared database's
-// send-email function is set up; otherwise hands the email to the device's own email app.
+// Email from inside the app. Documents go as A4 PDFs with real, searchable text. Sends directly when the
+// shared database's send-email function is set up; otherwise hands the email to the device's own email app.
 // Every email is filed in the project's Correspondence, with the PDF kept in the Correspondence folder.
-import html2pdf from 'html2pdf.js';
+import { jsPDF } from 'jspdf';
+import html2canvas from 'html2canvas';
 import { S } from '../app.js';
 import { today } from '../rules/dates.js';
 import { esc, $, $$, toast, saveFile, BASE_DOC_CSS, scopeCss } from './dom.js';
 
+globalThis.html2canvas = globalThis.html2canvas || html2canvas;
 const MAX_BYTES = 8 * 1024 * 1024;
 
-/** Render document HTML to an A4 PDF blob. */
+// The PDF's built-in fonts cover Western European text only; swap the few symbols the documents use.
+const PDF_SAFE = [[/☐/g, '[  ]'], [/☑|✓/g, 'Yes'], [/✗|✕/g, 'No'], [/−/g, '-'], [/≥/g, 'at least '], [/≤/g, 'at most '], [/→/g, 'to'], [/[📄🔒📁●]/gu, '']];
+export const pdfSafe = html => PDF_SAFE.reduce((h, [re, to]) => h.replace(re, to), html);
+
+/** Render document HTML to an A4 PDF blob with selectable text. */
 export async function htmlToPdf(bodyHtml, extraCss = '') {
   const host = document.createElement('div');
-  host.style.cssText = 'position:fixed;left:-10000px;top:0;width:174mm;background:#fff';
-  host.innerHTML = `<style>${scopeCss(BASE_DOC_CSS + extraCss, '.pdf-doc')}</style><div class="pdf-doc" style="width:174mm;font:10.5pt/1.42 Georgia,serif;color:#111">${bodyHtml}</div>`;
+  host.style.cssText = 'position:fixed;left:-10000px;top:0;background:#fff';
+  host.innerHTML = `<style>${scopeCss(BASE_DOC_CSS + extraCss, '.pdf-doc')}</style><div class="pdf-doc" style="width:174mm;font:10.5pt/1.42 'Times New Roman',Times,Georgia,serif;color:#111;background:#fff">${pdfSafe(bodyHtml)}</div>`;
   document.body.appendChild(host);
+  const el = host.querySelector('.pdf-doc');
   try {
-    return await html2pdf().set({
-      margin: [18, 18, 20, 18],
-      image: { type: 'jpeg', quality: 0.92 },
-      html2canvas: { scale: 2, backgroundColor: '#ffffff', logging: false },
-      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-      pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', '.sign', '.box'] },
-    }).from(host.querySelector('.pdf-doc')).outputPdf('blob');
+    const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+    await new Promise((resolve, reject) => {
+      try {
+        pdf.html(el, { x: 0, y: 0, width: 174, windowWidth: el.offsetWidth, margin: [18, 18, 20, 18], autoPaging: 'text', html2canvas: { backgroundColor: '#ffffff', logging: false }, callback: resolve });
+      } catch (e) { reject(e); }
+    });
+    return pdf.output('blob');
   } finally { host.remove(); }
 }
 
-const blobToBase64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
+export const blobToBase64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
 const splitAddr = s => String(s || '').split(/[,;\s]+/).map(x => x.trim()).filter(x => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
 export const directSendReady = () => typeof S.store.sendEmail === 'function' && !!S.store.settings().emailEnabled;
 
@@ -126,6 +133,7 @@ export async function emailDialog(opts) {
         attachments: await Promise.all(m.atts.map(async a => ({ filename: a.name, content: await blobToBase64(a.blob) }))),
       });
       await file(m, 'sent');
+      if (opts.onDone) await opts.onDone('sent');
       close(); toast('Email sent and filed in Correspondence'); api.rerender();
     } catch (x) { err(x.message || String(x)); busy(false); }
   });
@@ -136,6 +144,7 @@ export async function emailDialog(opts) {
       const m = await gather();
       await openInEmailApp(m);
       await file(m, 'handed-off');
+      if (opts.onDone) await opts.onDone('handed-off');
       close(); toast('Filed in Correspondence'); api.rerender();
     } catch (x) { if (x?.name !== 'AbortError') err(x.message || String(x)); busy(false); }
   });

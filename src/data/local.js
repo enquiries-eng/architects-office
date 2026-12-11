@@ -3,6 +3,7 @@
 import { nextProjectNumber } from '../rules/checklist.js';
 import { DEFAULT_WORKER_PERMS, canSeeProject } from './permissions.js';
 import { seed } from './seed.js';
+import { portalRaw } from './portal.js';
 
 const KEY = 'ao.db.v1';
 const COLS = ['entries', 'files', 'timelogs', 'activity'];
@@ -38,6 +39,10 @@ export function createLocalStore() {
     if (!db.permsV2) {
       db.users.forEach(u => { if (u.role !== 'manager') u.perms = [...new Set([...(u.perms || []), 'providers', 'utilities', 'forms'])]; });
       db.permsV2 = true; save();
+    }
+    if (!db.permsV3) {
+      db.users.forEach(u => { if (u.role !== 'manager') u.perms = [...new Set([...(u.perms || []), 'visits', 'portal'])]; });
+      db.permsV3 = true; save();
     }
     const sessionId = safeGet('ao.session');
     me = db.users.find(u => u.id === sessionId && u.active !== false) || null;
@@ -131,6 +136,37 @@ export function createLocalStore() {
       return api.put('files', { id, projectId, folder, name: file.name, size: file.size, mime: file.type, restricted });
     },
     async fileBlob(doc) { return idb('get', doc.id); },
+
+    // Client portal. In demo mode it only works in this browser.
+    async portalGet(token) {
+      const p = db.projects.find(x => x.portal?.enabled && x.portal.token === token);
+      if (!p) return null;
+      return portalRaw(p, db.entries.filter(e => e.projectId === p.id && !e.restricted), db.files.filter(f => f.projectId === p.id && f.shared && !f.restricted), db.settings);
+    },
+    async portalApprove(token, id, { status, name, comments, signature }) {
+      const p = db.projects.find(x => x.portal?.enabled && x.portal.token === token);
+      const a = p && db.entries.find(e => e.id === id && e.projectId === p.id && e.section === 'approvals' && e.approverType === 'client' && e.status === 'pending');
+      if (!a) throw new Error('Nothing to approve.');
+      if (!['approved', 'changes', 'rejected'].includes(status)) throw new Error('Bad decision');
+      Object.assign(a, { status, approverName: name, comments, signature, decidedAt: new Date().toISOString().slice(0, 10), method: 'Client portal', updatedAt: new Date().toISOString() });
+      db.activity.push({ id: uid(), projectId: p.id, userId: p.createdBy, byClient: true, createdAt: new Date().toISOString(), action: 'Client decision via portal', detail: `${a.item}: ${status} (${name})` });
+      save(); emit({ remote: true, projectId: p.id });
+      return true;
+    },
+    async portalFile(token, fileId) {
+      const p = db.projects.find(x => x.portal?.enabled && x.portal.token === token);
+      const f = p && db.files.find(x => x.id === fileId && x.projectId === p.id && x.shared && !x.restricted);
+      if (!f) throw new Error('File not available');
+      return idb('get', f.id);
+    },
+
+    // Backup and restore (restore replaces everything on this device).
+    async rawDump() { return structuredClone(db); },
+    async restore(dump, blobs) {
+      db = dump; save();
+      for (const [id, blob] of Object.entries(blobs)) await idb('put', id, blob);
+      safeSet('ao.session', '');
+    },
   };
   return api;
 }

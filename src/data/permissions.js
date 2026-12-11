@@ -18,6 +18,8 @@ export const MODULES = [
   { key: 'providers', label: 'Providers and subcontractors' },
   { key: 'utilities', label: 'Utilities and statutory authorities' },
   { key: 'forms', label: 'Forms, contracts and certificates' },
+  { key: 'visits', label: 'Site visit reports and snagging' },
+  { key: 'portal', label: 'Client portal (turn on, share documents)' },
   { key: 'time', label: 'Time recording' },
   { key: 'newproject', label: 'Create new projects' },
   { key: 'accounts', label: 'Accounts and fees', managerOnly: true },

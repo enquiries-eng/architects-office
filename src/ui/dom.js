@@ -27,7 +27,7 @@ export function formData(form) {
   for (const el of form.elements) {
     if (!el.name) continue;
     if (el.type === 'checkbox') {
-      if (el.dataset.multi) { (out[el.name] ||= []); if (el.checked) out[el.name].push(el.value); }
+      if (el.dataset.multi !== undefined) { (out[el.name] ||= []); if (el.checked) out[el.name].push(el.value); }
       else out[el.name] = el.checked;
     } else if (el.type === 'radio') { if (el.checked) out[el.name] = el.value; }
     else if (el.type === 'file') continue;
